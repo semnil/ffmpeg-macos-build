@@ -36,10 +36,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version=$(python -c 'import json; print(json.load(open("sources.json"))["ffmpeg"]["version"])')
-          case "$TAG" in
-            "v$version-"[0-9]*) ;;
-            *) echo "::error::the tag $TAG does not start with v$version-, the ffmpeg version sources.json pins"; exit 1;;
-          esac
+          number=${TAG#"v$version-"}
+          if [ "$number" = "$TAG" ] || ! [[ "$number" =~ ^[0-9]+$ ]]; then
+            echo "::error::the tag $TAG is not v$version-<number>: v, the ffmpeg version sources.json pins, a hyphen and digits only"
+            exit 1
+          fi
       - name: Build 🔨
         timeout-minutes: 30
         run: python build.py | tee -a "$GITHUB_STEP_SUMMARY"
