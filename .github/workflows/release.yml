@@ -6,8 +6,10 @@
 #   commit when the release is published.
 # - A tag v<ffmpeg version>-<n> pushed by a person drafts that tag, for a release of any other change.
 #
-# A run again (a re-run of a failed job, for example) keeps the name: a draft already made for the same commit (a push
-# of main) or the same tag is deleted and drafted again with all the files, and a published one ends the run.
+# A run again (a re-run of a failed job, for example) keeps the name and never deletes or replaces a release, which a
+# person may publish at any time: when a release of the same commit (a push of main) or the same tag exists, published
+# or a draft with all the files, the run ends; a draft with some of the files missing (an earlier run stopped while
+# uploading) fails the run, and a person deletes that draft before running it again.
 name: Release 📦
 
 on:
@@ -78,14 +80,23 @@ jobs:
               tag="v${version}-$(( ${highest:-0} + 1 ))"
             fi
           fi
-          if [[ "$earlier" == *" false" ]]; then
-            echo "::notice::$tag is already published, so this run drafts nothing"
+          if [[ -n "$earlier" ]]; then
+            # The files of a release: those dist/ gets from build.py, by name.
+            expected=$(python -c 'import json
+          names = [s["url"].rsplit("/", 1)[1] for s in json.load(open("sources.json")).values()]
+          names += ["BUILD-INFO.txt", "ffmpeg.zip", "ffmpeg.zip.sha256", "ffprobe.zip", "ffprobe.zip.sha256"]
+          print("\n".join(sorted(names)))')
+            uploaded=$(gh release view "$tag" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+            if [[ "$earlier" == *" true" && "$uploaded" != "$expected" ]]; then
+              echo "::error::the draft $tag lacks some of its files (an earlier run stopped while uploading); delete that draft and run again"
+              exit 1
+            fi
+            echo "::notice::$tag already exists ($([[ "$earlier" == *" true" ]] && echo "a draft with all its files" || echo published)), so this run drafts nothing"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           {
             echo "skip=false"
-            echo "redraft=$([[ -n "$earlier" ]] && echo true || echo false)"
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
           echo "release: $tag" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -103,13 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
-          REDRAFT: ${{ steps.tag.outputs.redraft }}
         run: |
-          # A draft an earlier run left, possibly with only some of the files: draft it again from this build. Deleting a
-          # draft deletes no tag (a draft of a push of main has none; a pushed tag stays).
-          if [[ "${REDRAFT}" == true ]]; then
-            gh release delete "$TAG" --yes
-          fi
           if [[ "${GITHUB_REF_TYPE}" == tag ]]; then
             target=(--verify-tag)
           else

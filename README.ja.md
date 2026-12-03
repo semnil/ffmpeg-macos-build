@@ -49,7 +49,7 @@ python3 -m venv .venv
 | `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
 | `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。公開は人が行う |
 
-FFmpeg と dav1d のリリースは、人の手なしで下書きのリリースまで進む。libopus は署名を出さず、tar ファイルと同じホストの SHA256 しかないので、libopus の更新を含む pull request は人がマージする。下書きの公開は、どれも人が行う。`sources.json` 以外の変更は、タグを push してリリースする。
+FFmpeg と dav1d のリリースは、人の手なしで下書きのリリースまで進む。libopus は署名を出さず、tar ファイルと同じホストの SHA256 しかないので、libopus の更新を含む pull request は人がマージする。下書きの公開は、どれも人が行う。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
 
 `upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。
 

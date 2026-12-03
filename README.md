@@ -61,7 +61,9 @@ measurement, the Opus encoder and AV1 decoding.
 
 So an FFmpeg or dav1d release reaches a draft release with no one's hand. libopus publishes no signature, only a
 SHA256 on the tarball's own host, so a pull request with a libopus update waits for a person's merge. A person
-publishes every draft. A change other than `sources.json` is released by pushing a tag.
+publishes every draft. A change other than `sources.json` is released by pushing a tag. `release.yml` run again for
+the same commit or tag never deletes or replaces a release; when an earlier run left a draft missing some files, it
+fails, and a person deletes that draft and runs it again.
 
 `upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of
