@@ -53,7 +53,7 @@ FFmpeg と dav1d のリリースは、人の手なしで下書きのリリース
 
 `keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。
 
-`upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。同じ 60 日の決まりは analyze のそれぞれのアプリにも効く。片方が 60 日間動かないと、そのアプリは送らなくなり、もう片方は送り続ける。両方が止まると、人が main で `upstream.yml` を手で走らせるまで、確認は走らない。
+`upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。同じ 60 日の決まりは analyze のそれぞれのアプリにも効く。片方が 60 日間動かないと、そのアプリは送らなくなり、もう片方は送り続ける。両方が止まると、毎日の確認も止まる。どちらかのアプリの `ffmpeg-build-dispatch.yml` を有効に戻すと、そのアプリの次の送信から確認が戻る。main で `upstream.yml` を手で走らせると、その 1 回の確認が走る。
 
 自動化に要るリポジトリの設定:
 

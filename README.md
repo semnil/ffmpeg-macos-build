@@ -74,8 +74,9 @@ are replaced.
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of
 analyze-loudness and analyze-spectrum sends `check-upstream` instead; one check runs at a time, and a run opens no
 pull request while one of an earlier run is open. The same 60-day rule applies to each analyze app: when one goes 60
-days without activity, it stops sending, and the other still sends. When both stop, no check runs until a person
-runs `upstream.yml` by hand on main.
+days without activity, it stops sending, and the other still sends. When both stop, the daily check stops: enabling
+the `ffmpeg-build-dispatch.yml` of either app again resumes it from that app's next send, and running
+`upstream.yml` by hand on main runs one check.
 
 What the automation needs in the repository settings:
 
