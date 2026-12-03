@@ -1,19 +1,33 @@
-# Fail when FFmpeg, libopus or dav1d has a release newer than the version sources.json pins: every day and by hand.
+# Take the upstream releases newer than sources.json: write them into sources.json (each tarball checked against its
+# signature or published SHA256, see check_upstream.py) and open a pull request with the GitHub App's token. When every
+# update is signed (FFmpeg, dav1d), turn its auto-merge on, so GitHub merges it once the required check of main
+# (build.yml's macOS build) passes; a libopus update, which has no signature, waits for a person's merge.
+#
+# There is no schedule here: GitHub disables the scheduled workflows of a public repository after 60 days without
+# activity, and this repository can go longer than that between releases. The daily ffmpeg-watch of analyze-loudness
+# and analyze-spectrum sends the repository_dispatch event `check-upstream` instead.
 name: Upstream Releases 🔭
 
 on:
-  schedule:
-    - cron: '0 1 * * *'
+  repository_dispatch:
+    types: [check-upstream]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Both analyze apps dispatch every day; one run at a time, and a later one sees the pull request the earlier opened.
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
 jobs:
   upstream:
-    name: Compare sources.json with Upstream 🔭
+    name: Take Newer Upstream Releases 🔭
+    # A run by hand can be started on any branch; the pull request must hold the sources.json update alone, from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
@@ -22,6 +36,126 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare 🔭
+      - name: Write the Newer Releases into sources.json 🔭
+        id: update
+        timeout-minutes: 10
+        env:
+          CHANGES: ${{ runner.temp }}/changes.md
+        run: |
+          python3 check_upstream.py --update > "${CHANGES}"
+          if git diff --quiet -- sources.json; then
+            echo "sources.json pins the newest releases" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            tee -a "$GITHUB_STEP_SUMMARY" < "${CHANGES}"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create the App's Token 🔑
+        if: steps.update.outputs.changed == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FFMPEG_WATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FFMPEG_WATCH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the Pull Request and Turn Its Auto-merge On 🛬
+        if: steps.update.outputs.changed == 'true'
         timeout-minutes: 5
-        run: python3 check_upstream.py | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          AUTO_MERGE: ${{ steps.update.outputs.auto_merge }}
+          CHANGES: ${{ runner.temp }}/changes.md
+          # The job name of build.yml that main's ruleset requires.
+          REQUIRED_CHECK: Build and Check on macOS 🍎
+        run: |
+          set -euo pipefail
+          # Without the required check, auto-merge would merge the pull request before its build ran.
+          require_build_check() {
+            local required
+            required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" \
+              --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
+            if ! grep -qxF "${REQUIRED_CHECK}" <<< "${required}"; then
+              echo "::error::main's rules do not require the check '${REQUIRED_CHECK}', so auto-merge would not wait for the build"
+              exit 1
+            fi
+          }
+
+          # The pull requests an earlier run opened: from the App (gh shows it as app/<slug>), on a branch of this
+          # repository, into main. A pull request from anyone else, a fork's included, neither blocks nor gets auto-merge.
+          open=$(gh pr list --state open --base main \
+            --json number,headRefName,headRefOid,autoMergeRequest,author,isCrossRepository \
+            --jq "[.[] | select((.headRefName | startswith(\"upstream/\")) and .author.login == \"app/${APP_SLUG}\"
+                   and (.isCrossRepository | not))]")
+          if [[ $(jq length <<< "${open}") -gt 0 ]]; then
+            numbers=$(jq -r '[.[] | "#\(.number)"] | join(" ")' <<< "${open}")
+            # An earlier run that stopped between opening its pull request and turning auto-merge on: turn it on now,
+            # when that pull request changes sources.json alone, to exactly what this run checked, every update in it
+            # is signed, and nobody has touched its auto-merge or base. Anything else (a person's commit or decision, a
+            # libopus update, newer releases) is left as it is.
+            if [[ "${AUTO_MERGE}" == true && $(jq length <<< "${open}") -eq 1 ]] \
+              && jq -e '.[0].autoMergeRequest == null' <<< "${open}" > /dev/null; then
+              number=$(jq -r '.[0].number' <<< "${open}")
+              head=$(jq -r '.[0].headRefOid' <<< "${open}")
+              files=$(gh pr view "${number}" --json files --jq '[.files[].path] | join(" ")')
+              # Every commit written by the App's bot (a person's commit is left to a person).
+              others=$(gh pr view "${number}" --json commits \
+                --jq "[.commits[].authors[] | select(.login != \"${APP_SLUG}[bot]\")] | length")
+              # Auto-merge never turned on or off, and the base never changed: a person who turned auto-merge off or
+              # moved the pull request decided against the merge. (The GraphQL totalCount counts every timeline item
+              # whatever itemTypes says, so the nodes are counted.)
+              # shellcheck disable=SC2016 # $owner, $name and $number are GraphQL variables.
+              acted=$(gh api graphql -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}" \
+                -F number="${number}" -f query='
+                  query($owner: String!, $name: String!, $number: Int!) {
+                    repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+                      timelineItems(first: 100,
+                        itemTypes: [AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT, BASE_REF_CHANGED_EVENT]) {
+                        nodes { __typename } } } } }' \
+                --jq '.data.repository.pullRequest.timelineItems.nodes | length')
+              git fetch --quiet origin "refs/pull/${number}/head"
+              if [[ "${files}" == sources.json && "${others}" == 0 && "${acted}" == 0 ]] \
+                && [[ $(git rev-parse FETCH_HEAD) == "${head}" ]] && git diff --quiet FETCH_HEAD -- sources.json; then
+                require_build_check
+                GH_TOKEN="${APP_TOKEN}" gh pr merge "${number}" --auto --merge --match-head-commit "${head}"
+                echo "turned auto-merge on for #${number}, left without it by an earlier run" | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            echo "::notice::a pull request of an earlier run is still open, so this run opens none: ${numbers}"
+            exit 0
+          fi
+          if [[ "${AUTO_MERGE}" == true ]]; then
+            require_build_check
+          fi
+
+          bot_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
+          if ! [[ "${bot_id}" =~ ^[0-9]+$ ]]; then
+            echo "::error::could not read the user id of ${APP_SLUG}[bot] (got '${bot_id}')"
+            exit 1
+          fi
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+
+          # "ffmpeg 9.1.1, dav1d 1.5.6" from the lines "- <name> <old> -> <new> (...)".
+          taken=$(sed -nE 's/^- ([a-z0-9]+) [^ ]+ -> ([^ ]+) .*/\1 \2/p' "${CHANGES}" | paste -sd, - | sed 's/,/, /g')
+          branch="upstream/$(sed -E 's/, /_/g; s/ /-/g' <<< "${taken}")-${GITHUB_RUN_ID}"
+          git switch --create "${branch}"
+          git commit --quiet --all --file - <<EOF
+          build: take ${taken}
+
+          $(cat "${CHANGES}")
+          EOF
+          git remote set-url origin "https://x-access-token:${APP_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --quiet origin "${branch}"
+          head=$(git rev-parse HEAD)
+          url=$(GH_TOKEN="${APP_TOKEN}" gh pr create --base main --head "${branch}" --title "build: take ${taken}" \
+            --body-file "${CHANGES}")
+          if [[ "${AUTO_MERGE}" == true ]]; then
+            GH_TOKEN="${APP_TOKEN}" gh pr merge "${url}" --auto --merge --match-head-commit "${head}"
+            echo "opened ${url} with auto-merge on" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::opened ${url} without auto-merge: an update in it is not signed, so a person merges it"
+          fi

@@ -48,16 +48,37 @@ python3 -m venv .venv
 ```
 
 `build.py` downloads the sources into `work/`, builds there and writes the release files into `dist/`. `check.py`
-checks the binaries: the libraries they link, the oldest macOS they run on, the version and license, a loudness
+checks the binaries: the libraries they link, the oldest macOS they are built for, the version and license, a loudness
 measurement, the Opus encoder and AV1 decoding.
 
 ## Workflows
 
 | Workflow | When | What |
 |---|---|---|
-| `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact |
-| `release.yml` | a pushed tag `v*` | builds, checks and puts `dist/` into a draft release; a person publishes it |
-| `upstream.yml` | every day, by hand | fails when FFmpeg, libopus or dav1d has a newer release than `sources.json` |
+| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
+| `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
+| `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; a person publishes it |
+
+So an FFmpeg or dav1d release reaches a draft release with no one's hand. libopus publishes no signature, only a
+SHA256 on the tarball's own host, so a pull request with a libopus update waits for a person's merge. A person
+publishes every draft. A change other than `sources.json` is released by pushing a tag. `release.yml` run again for
+the same commit or tag never deletes or replaces a release; when an earlier run left a draft missing some files, it
+fails, and a person deletes that draft and runs it again.
+
+`upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
+activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of
+analyze-loudness and analyze-spectrum sends `check-upstream` instead; one check runs at a time, and a run opens no
+pull request while one of an earlier run is open.
+
+What the automation needs in the repository settings:
+
+- the GitHub App of the analyze apps' `ffmpeg-watch.yml` installed on this repository, with the repository variable
+  `FFMPEG_WATCH_APP_CLIENT_ID` and the secret `FFMPEG_WATCH_APP_PRIVATE_KEY`;
+- "Allow auto-merge" on;
+- a ruleset on `main` that requires the check `Build and Check on macOS 🍎` (`upstream.yml` refuses to turn
+  auto-merge on without it).
+
+Why it is set up this way is in [docs/decisions.md](docs/decisions.md).
 
 ## License
 

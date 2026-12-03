@@ -1,14 +1,33 @@
-# Build, check and put the files of dist/ into a draft release named after the pushed tag (v<ffmpeg version>-<n>).
-# A person reads the draft and publishes it; the analyze apps take a published release only.
+# Build, check and put the files of dist/ into a draft release v<ffmpeg version>-<n>. A person reads the draft and
+# publishes it; the analyze apps take a published release only.
+#
+# - A change of sources.json pushed to main (the merge of upstream.yml's pull request, or a person's) drafts the next
+#   number for the pinned FFmpeg version, at the pushed commit. The draft has no tag yet; GitHub makes the tag at that
+#   commit when the release is published.
+# - A tag v<ffmpeg version>-<n> pushed by a person drafts that tag, for a release of any other change.
+#
+# A run again (a re-run of a failed job, for example) keeps the name and never deletes or replaces a release, which a
+# person may publish at any time: when a release of the same commit (a push of main) or the same tag exists, published
+# or a draft with all the files, the run ends; a draft with some of the files missing (an earlier run stopped while
+# uploading) fails the run, and a person deletes that draft before running it again.
 name: Release 📦
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - sources.json
     tags:
       - 'v*'
 
 permissions:
   contents: read
+
+# One draft at a time, so that two pushes of sources.json do not take the same number.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -20,7 +39,7 @@ jobs:
         # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
         shell: bash
     permissions:
-      contents: write # gh release create
+      contents: write # gh release create, and gh release list showing the drafts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,29 +50,79 @@ jobs:
       - name: Install the Build Tools 🧰
         timeout-minutes: 5
         run: python -m pip install --require-hashes -r requirements.txt
-      - name: Check the Tag Names the Pinned FFmpeg 🏷️
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          version=$(python -c 'import json; print(json.load(open("sources.json"))["ffmpeg"]["version"])')
-          number=${TAG#"v$version-"}
-          if [ "$number" = "$TAG" ] || ! [[ "$number" =~ ^[0-9]+$ ]]; then
-            echo "::error::the tag $TAG is not v$version-<number>: v, the ffmpeg version sources.json pins, a hyphen and digits only"
-            exit 1
-          fi
-      - name: Build 🔨
-        timeout-minutes: 30
-        run: python build.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Check 🧪
-        timeout-minutes: 5
-        run: python check.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Draft the Release 📦
+      - name: Name the Release 🏷️
+        id: tag
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file dist/BUILD-INFO.txt dist/*
-          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > uploaded.txt
+          version=$(python -c 'import json; print(json.load(open("sources.json"))["ffmpeg"]["version"])')
+          # "<tag> <draft> <target commit>" of every release, drafts included.
+          releases=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | "\(.tag_name) \(.draft) \(.target_commitish)"')
+          if [[ "${GITHUB_REF_TYPE}" == tag ]]; then
+            tag=${GITHUB_REF_NAME}
+            number=${tag#"v$version-"}
+            if [[ "$number" == "$tag" ]] || ! [[ "$number" =~ ^[0-9]+$ ]]; then
+              echo "::error::the tag $tag is not v$version-<number>: v, the ffmpeg version sources.json pins, a hyphen and digits only"
+              exit 1
+            fi
+            earlier=$(awk -v tag="$tag" '$1 == tag { print $1, $2; exit }' <<< "$releases")
+          else
+            earlier=$(awk -v sha="$GITHUB_SHA" '$3 == sha { print $1, $2; exit }' <<< "$releases")
+            if [[ -n "$earlier" ]]; then
+              tag=${earlier%% *}
+            else
+              # The highest number of this version among the releases (drafts included) and the tags, plus one.
+              names=$( { awk '{ print $1 }' <<< "$releases"
+                         git ls-remote --tags --refs origin | sed 's#.*refs/tags/##'; } )
+              highest=$(sed -nE "s/^v${version//./\\.}-([0-9]+)\$/\\1/p" <<< "$names" | sort -n | tail -1)
+              tag="v${version}-$(( ${highest:-0} + 1 ))"
+            fi
+          fi
+          if [[ -n "$earlier" ]]; then
+            # The files of a release: those dist/ gets from build.py, by name.
+            expected=$(python -c 'import json
+          names = [s["url"].rsplit("/", 1)[1] for s in json.load(open("sources.json")).values()]
+          names += ["BUILD-INFO.txt", "ffmpeg.zip", "ffmpeg.zip.sha256", "ffprobe.zip", "ffprobe.zip.sha256"]
+          print("\n".join(sorted(names)))')
+            # Only the files whose upload completed: a failed upload can leave an empty one in the state "starter".
+            uploaded=$(gh release view "$tag" --json assets \
+              --jq '.assets[] | select(.state == "uploaded") | .name' | LC_ALL=C sort)
+            if [[ "$earlier" == *" true" && "$uploaded" != "$expected" ]]; then
+              echo "::error::the draft $tag lacks some of its files (an earlier run stopped while uploading); delete that draft and run again"
+              exit 1
+            fi
+            echo "::notice::$tag already exists ($([[ "$earlier" == *" true" ]] && echo "a draft with all its files" || echo published)), so this run drafts nothing"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "skip=false"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "release: $tag" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build 🔨
+        if: steps.tag.outputs.skip == 'false'
+        timeout-minutes: 30
+        run: python build.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check 🧪
+        if: steps.tag.outputs.skip == 'false'
+        timeout-minutes: 5
+        run: python check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Draft the Release 📦
+        if: steps.tag.outputs.skip == 'false'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == tag ]]; then
+            target=(--verify-tag)
+          else
+            target=(--target "${GITHUB_SHA}")
+          fi
+          gh release create "$TAG" --draft "${target[@]}" --title "$TAG" --notes-file dist/BUILD-INFO.txt dist/*
+          gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' | sort > uploaded.txt
           (cd dist && ls) | sort > built.txt
           diff built.txt uploaded.txt
