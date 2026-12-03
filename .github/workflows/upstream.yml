@@ -1,0 +1,23 @@
+# Fail when FFmpeg, libopus or dav1d has a release newer than the version sources.json pins: every day and by hand.
+name: Upstream Releases 🔭
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    name: Compare sources.json with Upstream 🔭
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare 🔭
+        timeout-minutes: 5
+        run: python3 check_upstream.py | tee -a "$GITHUB_STEP_SUMMARY"
