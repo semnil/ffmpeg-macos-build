@@ -14,10 +14,14 @@ Builds `ffmpeg` and `ffprobe` for macOS on Apple Silicon from source, for the ma
 | [libopus](https://opus-codec.org/) | BSD 3-Clause | the Opus encoder yt-dlp runs when it extracts audio |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | decoding AV1 video (FFmpeg's own AV1 decoder works only with hardware acceleration, which this build leaves out) |
 
+FFmpeg also links the zlib and the libxml2 that macOS ships (`/usr/lib`); libxml2 is what FFmpeg's DASH demuxer reads
+a `.mpd` manifest with, for a local DASH audio the analyze apps are given as a path. Neither is part of the release.
+
 `sources.json` pins the version, URL and SHA256 of each source tarball. The build:
 
-- links libopus and dav1d statically and detects nothing else (`--disable-autodetect`), so the binaries link only
-  libraries macOS ships;
+- links libopus and dav1d statically, enables zlib and libxml2 from macOS, and detects nothing else
+  (`--disable-autodetect`), so the binaries link only libraries macOS ships (the macOS SDK has no pkg-config file for
+  libxml2, so `build.py` writes one into `work/prefix` for FFmpeg's `configure`);
 - leaves out the GPL components, so FFmpeg is licensed under the LGPL version 2.1 or later;
 - targets macOS 11.0 and later (`MACOSX_DEPLOYMENT_TARGET=11.0`), the oldest macOS the analyze apps support.
 
@@ -49,7 +53,7 @@ python3 -m venv .venv
 
 `build.py` downloads the sources into `work/`, builds there and writes the release files into `dist/`. `check.py`
 checks the binaries: the libraries they link, the oldest macOS they are built for, the version and license, a loudness
-measurement, the Opus encoder and AV1 decoding.
+measurement, the Opus encoder, reading a local DASH manifest and AV1 decoding.
 
 ## Workflows
 

@@ -1,8 +1,9 @@
 """Build ffmpeg and ffprobe for macOS on Apple Silicon from the sources sources.json pins.
 
-The build links libopus (the Opus encoder yt-dlp asks for) and dav1d (AV1 decoding) statically, detects nothing
-else (--disable-autodetect), and comes out as LGPL version 2.1 or later. The binaries link only libraries macOS
-ships, and are built for macOS 11.0 and later (MACOSX_DEPLOYMENT_TARGET).
+The build links libopus (the Opus encoder yt-dlp asks for) and dav1d (AV1 decoding) statically, and the zlib and
+libxml2 (the DASH demuxer) macOS ships dynamically, detects nothing else (--disable-autodetect), and comes out as LGPL
+version 2.1 or later. The binaries link only libraries macOS ships, and are built for macOS 11.0 and later
+(MACOSX_DEPLOYMENT_TARGET).
 
     python build.py          # build into work/ and write the release files into dist/
 
@@ -13,6 +14,7 @@ sha256sum format, the source tarballs, and BUILD-INFO.txt. check.py checks the b
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +33,7 @@ FFMPEG_CONFIGURE = [
     "--pkg-config-flags=--static",
     "--disable-autodetect",
     "--enable-zlib",
+    "--enable-libxml2",
     "--enable-libopus",
     "--enable-libdav1d",
     "--disable-doc",
@@ -72,6 +75,19 @@ def extract(tarball: Path) -> Path:
         shutil.rmtree(target, ignore_errors=True)
         tar.extractall(WORK / "src", filter="data")
     return target
+
+
+def write_libxml2_pc(prefix: Path) -> None:
+    """Write a pkg-config file for the libxml2 of the macOS SDK, which ships none, so that FFmpeg's configure finds
+    it (--enable-libxml2 asks pkg-config for libxml-2.0). The binaries then link /usr/lib/libxml2.2.dylib."""
+    sdk = Path(subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True, check=True).stdout.strip())
+    include = sdk / "usr" / "include" / "libxml2"
+    header = (include / "libxml" / "xmlversion.h").read_text(encoding="utf-8")
+    version = re.search(r'#define LIBXML_DOTTED_VERSION "([^"]+)"', header).group(1)
+    pc = prefix / "lib" / "pkgconfig" / "libxml-2.0.pc"
+    pc.parent.mkdir(parents=True, exist_ok=True)
+    pc.write_text(f"Name: libxml-2.0\nDescription: libxml2 of the macOS SDK\nVersion: {version}\n"
+                  f"Cflags: -I{include}\nLibs: -lxml2\n", encoding="utf-8")
 
 
 def run(cmd: list[str], cwd: Path, env: dict, log: Path) -> None:
@@ -119,6 +135,7 @@ def build(pinned: dict) -> dict:
     seconds["dav1d"] = time.monotonic() - start
 
     start = time.monotonic()
+    write_libxml2_pc(prefix)
     src = extract(tarballs["ffmpeg"])
     log = logs / "ffmpeg.log"
     run(["./configure", f"--prefix={prefix}", *FFMPEG_CONFIGURE], src, env, log)
