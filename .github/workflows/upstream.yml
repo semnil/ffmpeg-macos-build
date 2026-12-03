@@ -83,8 +83,12 @@ jobs:
             fi
           }
 
-          open=$(gh pr list --state open --json number,headRefName,headRefOid,autoMergeRequest \
-            --jq '[.[] | select(.headRefName | startswith("upstream/"))]')
+          # The pull requests an earlier run opened: from the App (gh shows it as app/<slug>), on a branch of this
+          # repository, into main. A pull request from anyone else, a fork's included, neither blocks nor gets auto-merge.
+          open=$(gh pr list --state open --base main \
+            --json number,headRefName,headRefOid,autoMergeRequest,author,isCrossRepository \
+            --jq "[.[] | select((.headRefName | startswith(\"upstream/\")) and .author.login == \"app/${APP_SLUG}\"
+                   and (.isCrossRepository | not))]")
           if [[ $(jq length <<< "${open}") -gt 0 ]]; then
             numbers=$(jq -r '[.[] | "#\(.number)"] | join(" ")' <<< "${open}")
             # An earlier run that stopped between opening its pull request and turning auto-merge on: turn it on now,
@@ -95,8 +99,11 @@ jobs:
               number=$(jq -r '.[0].number' <<< "${open}")
               head=$(jq -r '.[0].headRefOid' <<< "${open}")
               files=$(gh pr view "${number}" --json files --jq '[.files[].path] | join(" ")')
+              # Every commit written by the App's bot (a person's commit is left to a person).
+              others=$(gh pr view "${number}" --json commits \
+                --jq "[.commits[].authors[] | select(.login != \"${APP_SLUG}[bot]\")] | length")
               git fetch --quiet origin "refs/pull/${number}/head"
-              if [[ "${files}" == sources.json && $(git rev-parse FETCH_HEAD) == "${head}" ]] \
+              if [[ "${files}" == sources.json && "${others}" == 0 && $(git rev-parse FETCH_HEAD) == "${head}" ]] \
                 && git diff --quiet FETCH_HEAD -- sources.json; then
                 require_build_check
                 GH_TOKEN="${APP_TOKEN}" gh pr merge "${number}" --auto --merge --match-head-commit "${head}"
