@@ -65,7 +65,7 @@ publishes every draft. A change other than `sources.json` is released by pushing
 the same commit or tag never deletes or replaces a release; when an earlier run left a draft missing some files, it
 fails, and a person deletes that draft and runs it again.
 
-The dav1d signing key in `keys/videolan.asc` is a 1024-bit DSA key whose self-signature has expired; gpg reports a
+The dav1d signing key in `keys/videolan.asc` is a 1024-bit DSA key that expired on 2026-08-01; gpg reports a
 signature by it as `VALIDSIG` (with `EXPKEYSIG`) and exits 0, which `check_upstream.py` accepts. When VideoLAN signs
 with another key, the check fails and no pull request is opened until the key and its fingerprint in `SIGNING_KEYS`
 are replaced.
