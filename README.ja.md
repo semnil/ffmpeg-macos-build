@@ -61,8 +61,6 @@ FFmpeg と dav1d のリリースは、人の手なしで下書きのリリース
 - 「Allow auto-merge」を有効にする
 - `main` に、チェック `Build and Check on macOS 🍎` を必須にする ruleset を置く (無いと、`upstream.yml` は自動マージを有効にしない)
 
-この形にした理由は [docs/decisions.md](docs/decisions.md) にある。
-
 ## ライセンス
 
 このリポジトリのスクリプトは [MIT License](LICENSE)。バイナリは、上の部品のライセンスに従う。

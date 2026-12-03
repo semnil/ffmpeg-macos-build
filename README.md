@@ -85,8 +85,6 @@ What the automation needs in the repository settings:
 - a ruleset on `main` that requires the check `Build and Check on macOS 🍎` (`upstream.yml` refuses to turn
   auto-merge on without it).
 
-Why it is set up this way is in [docs/decisions.md](docs/decisions.md).
-
 ## License
 
 The scripts in this repository are under the [MIT License](LICENSE). The binaries are under the licenses of the
