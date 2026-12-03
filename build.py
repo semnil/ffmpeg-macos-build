@@ -155,6 +155,9 @@ def package(pinned: dict) -> None:
 
 
 def main() -> None:
+    if sys.version_info < (3, 12):
+        sys.exit(f"build.py needs Python 3.12 or later (the build tools of requirements.txt and tarfile's filter), "
+                 f"not {sys.version.split()[0]}")
     pinned = sources()
     seconds = build(pinned)
     package(pinned)

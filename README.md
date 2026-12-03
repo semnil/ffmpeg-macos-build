@@ -35,10 +35,11 @@ of the binaries.
 
 ## Building
 
-On macOS on Apple Silicon with the Xcode command line tools:
+On macOS on Apple Silicon with the Xcode command line tools and Python 3.12 or later (the `python3` of the
+command line tools is 3.9, which cannot install the pinned build tools):
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
 .venv/bin/python build.py
 .venv/bin/python check.py
