@@ -9,6 +9,7 @@ import math
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -148,9 +149,18 @@ def check_notices(pinned: dict) -> None:
     digest, name = (build.DIST / "NOTICES.txt.sha256").read_text(encoding="utf-8").split()
     if name != path.name or digest != build.sha256(path):
         fail("NOTICES.txt.sha256 does not match NOTICES.txt")
-    for library in (f"libopus {pinned['opus']['version']}", f"dav1d {pinned['dav1d']['version']}"):
-        if f"\n{library} (" not in text:
-            fail(f"NOTICES.txt has no section for {library}")
+    sections = re.split(r"\n={78}\n(?=libopus |dav1d )", text)
+    for name, library in (("opus", "libopus"), ("dav1d", "dav1d")):
+        title = f"{library} {pinned[name]['version']} ("
+        section = next((s for s in sections if s.startswith(title)), None)
+        if section is None:
+            fail(f"NOTICES.txt has no section for {library} {pinned[name]['version']}")
+        # The COPYING of the tarball in dist/, read here and not by notices.py.
+        with tarfile.open(build.DIST / pinned[name]["url"].rsplit("/", 1)[1]) as tar:
+            (member,) = [m for m in tar.getmembers() if m.name.count("/") == 1 and m.name.endswith("/COPYING")]
+            copying = tar.extractfile(member).read().decode("utf-8").rstrip("\n")
+        if copying not in section:
+            fail(f"the {library} section of NOTICES.txt does not hold the COPYING of its tarball")
     ok(f"NOTICES.txt: {len(text.splitlines())} lines, with its SHA256 file")
 
 

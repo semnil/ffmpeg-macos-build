@@ -1,7 +1,8 @@
 """Collect the copyright notices and licence texts of the libopus and dav1d code built into ffmpeg and ffprobe.
 
 Their BSD licences ask a binary redistribution to reproduce each copyright notice, and many source files carry notices
-of their own besides the ones in the libraries' COPYING files. The files are the ones the build compiled, sources and
+of their own besides the ones in the libraries' COPYING files, so each library's section holds its COPYING and then
+the notices of its files. The files are the ones the build compiled, sources and
 the headers they include, as the compilers recorded them: the dependency files of libopus's make (`.deps/*.Plo`) and
 the dependency log of dav1d's ninja (`ninja -t deps`). From each file the comments before its first line of code are
 read; a file whose comments name no copyright (a generated table, config.h) adds nothing.
@@ -94,15 +95,17 @@ def library_notices(files: set[Path]) -> dict[str, list[tuple[str, ...]]]:
 
 def render(pinned: dict, ninja: str) -> str:
     src = build.WORK / "src"
+    opus, dav1d = src / f"opus-{pinned['opus']['version']}", src / f"dav1d-{pinned['dav1d']['version']}"
     sections = [
-        (f"libopus {pinned['opus']['version']}", opus_inputs(src / f"opus-{pinned['opus']['version']}")),
-        (f"dav1d {pinned['dav1d']['version']}", dav1d_inputs(src / f"dav1d-{pinned['dav1d']['version']}", ninja)),
+        (f"libopus {pinned['opus']['version']}", opus, opus_inputs(opus)),
+        (f"dav1d {pinned['dav1d']['version']}", dav1d, dav1d_inputs(dav1d, ninja)),
     ]
-    out = ["The copyright notices and licences of the libopus and dav1d code in ffmpeg and ffprobe, from the comments",
-           "of the source files the build compiled (written by notices.py of ffmpeg-macos-build; the source tarballs",
-           "are in the release)."]
-    for title, files in sections:
-        out += ["", "=" * 78, f"{title} ({len(files)} files compiled)", "=" * 78]
+    out = ["The copyright notices and licences of the libopus and dav1d code in ffmpeg and ffprobe: for each library,",
+           "its COPYING, then the notices in the comments of the source files the build compiled (written by",
+           "notices.py of ffmpeg-macos-build; the source tarballs are in the release)."]
+    for title, root, files in sections:
+        out += ["", "=" * 78, f"{title} ({len(files)} files compiled)", "=" * 78, "", "COPYING:", "",
+                *(root / "COPYING").read_text(encoding="utf-8").rstrip("\n").splitlines(), "", "-" * 78]
         for licence, notices in library_notices(files).items():
             for notice in notices:
                 out += ["", *notice]

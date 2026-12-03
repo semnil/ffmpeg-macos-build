@@ -34,7 +34,7 @@ Each release `v<ffmpeg version>-<n>` holds:
 - `BUILD-INFO.txt`: the sources and their SHA256, the compiler, the configuration (`ffmpeg -version`) and the
   SHA256 of the binaries;
 - `NOTICES.txt` and its `.sha256` file: the copyright notices and licences of the libopus and dav1d code in the
-  binaries. Their BSD licences ask a binary redistribution to reproduce each notice, and many source files carry
+  binaries: each library's `COPYING`, then the notices of its files. Their BSD licences ask a binary redistribution to reproduce each notice, and many source files carry
   notices of their own besides the libraries' `COPYING`. `notices.py` collects them from the comments of the files
   the build compiled (the sources and the headers they include, as libopus's make and dav1d's ninja recorded them).
 
