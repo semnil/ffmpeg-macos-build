@@ -65,15 +65,22 @@ publishes every draft. A change other than `sources.json` is released by pushing
 the same commit or tag never deletes or replaces a release; when an earlier run left a draft missing some files, it
 fails, and a person deletes that draft and runs it again.
 
+The dav1d signing key in `keys/videolan.asc` is a 1024-bit DSA key whose self-signature has expired; gpg reports a
+signature by it as `VALIDSIG` (with `EXPKEYSIG`) and exits 0, which `check_upstream.py` accepts. When VideoLAN signs
+with another key, the check fails and no pull request is opened until the key and its fingerprint in `SIGNING_KEYS`
+are replaced.
+
 `upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of
 analyze-loudness and analyze-spectrum sends `check-upstream` instead; one check runs at a time, and a run opens no
-pull request while one of an earlier run is open.
+pull request while one of an earlier run is open. The same 60-day rule applies to each analyze app: when one goes 60
+days without activity, it stops sending, and the other still sends.
 
 What the automation needs in the repository settings:
 
 - the GitHub App of the analyze apps' `ffmpeg-watch.yml` installed on this repository, with the repository variable
-  `FFMPEG_WATCH_APP_CLIENT_ID` and the secret `FFMPEG_WATCH_APP_PRIVATE_KEY`;
+  `FFMPEG_WATCH_APP_CLIENT_ID` and the secret `FFMPEG_WATCH_APP_PRIVATE_KEY` (a pull request opened with
+  `GITHUB_TOKEN` starts no workflow, so `build.yml` would not run on it);
 - "Allow auto-merge" on;
 - a ruleset on `main` that requires the check `Build and Check on macOS 🍎` (`upstream.yml` refuses to turn
   auto-merge on without it).
