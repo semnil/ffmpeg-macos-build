@@ -86,7 +86,9 @@ jobs:
           names = [s["url"].rsplit("/", 1)[1] for s in json.load(open("sources.json")).values()]
           names += ["BUILD-INFO.txt", "ffmpeg.zip", "ffmpeg.zip.sha256", "ffprobe.zip", "ffprobe.zip.sha256"]
           print("\n".join(sorted(names)))')
-            uploaded=$(gh release view "$tag" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+            # Only the files whose upload completed: a failed upload can leave an empty one in the state "starter".
+            uploaded=$(gh release view "$tag" --json assets \
+              --jq '.assets[] | select(.state == "uploaded") | .name' | LC_ALL=C sort)
             if [[ "$earlier" == *" true" && "$uploaded" != "$expected" ]]; then
               echo "::error::the draft $tag lacks some of its files (an earlier run stopped while uploading); delete that draft and run again"
               exit 1
@@ -121,6 +123,6 @@ jobs:
             target=(--target "${GITHUB_SHA}")
           fi
           gh release create "$TAG" --draft "${target[@]}" --title "$TAG" --notes-file dist/BUILD-INFO.txt dist/*
-          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > uploaded.txt
+          gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' | sort > uploaded.txt
           (cd dist && ls) | sort > built.txt
           diff built.txt uploaded.txt
