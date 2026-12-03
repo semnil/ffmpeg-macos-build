@@ -7,8 +7,9 @@ version 2.1 or later. The binaries link only libraries macOS ships, and are buil
 
     python build.py          # build into work/ and write the release files into dist/
 
-dist/ then holds ffmpeg.zip and ffprobe.zip (each with one binary), a .sha256 file next to each zip in the
-sha256sum format, the source tarballs, and BUILD-INFO.txt. check.py checks the binaries.
+dist/ then holds ffmpeg.zip and ffprobe.zip (each with one binary), the source tarballs, BUILD-INFO.txt, and
+NOTICES.txt (the copyright notices and licences of the libopus and dav1d code in the binaries, from notices.py), with a
+.sha256 file in the sha256sum format next to each zip and to NOTICES.txt. check.py checks the binaries.
 """
 
 import hashlib
@@ -29,6 +30,8 @@ WORK = ROOT / "work"
 DIST = ROOT / "dist"
 DEPLOYMENT_TARGET = "11.0"
 TOOLS = ("ffmpeg", "ffprobe")
+# ninja comes from requirements.txt, next to the Python that runs this script.
+NINJA = str(Path(sys.executable).parent / "ninja")
 FFMPEG_CONFIGURE = [
     "--pkg-config-flags=--static",
     "--disable-autodetect",
@@ -145,7 +148,16 @@ def build(pinned: dict) -> dict:
     return seconds
 
 
+def write_with_digest(path: Path, data: bytes) -> None:
+    """Write ``data`` to ``path`` and its SHA256 in the sha256sum format to ``path`` + ".sha256"."""
+    path.write_bytes(data)
+    path.with_name(path.name + ".sha256").write_text(f"{hashlib.sha256(data).hexdigest()}  {path.name}\n",
+                                                     encoding="utf-8")
+
+
 def package(pinned: dict) -> None:
+    import notices  # imports this module
+
     shutil.rmtree(DIST, ignore_errors=True)
     DIST.mkdir()
     for tool in TOOLS:
@@ -159,6 +171,7 @@ def package(pinned: dict) -> None:
         (DIST / f"{tool}.zip.sha256").write_text(f"{sha256(archive)}  {archive.name}\n", encoding="utf-8")
     for name, source in pinned.items():
         shutil.copy2(fetch(name, source), DIST)
+    write_with_digest(DIST / "NOTICES.txt", notices.render(pinned, NINJA).encode("utf-8"))
     ffmpeg = WORK / "prefix" / "bin" / "ffmpeg"
     version = subprocess.run([str(ffmpeg), "-hide_banner", "-version"], capture_output=True, text=True,
                              check=True).stdout

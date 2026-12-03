@@ -9,6 +9,7 @@ import math
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -137,6 +138,32 @@ def check_dist() -> None:
     ok("dist/ holds the zips and their SHA256 files")
 
 
+def check_notices(pinned: dict) -> None:
+    """NOTICES.txt is what notices.py collects from this build, with its SHA256 file, and names the libraries."""
+    import notices
+
+    path = build.DIST / "NOTICES.txt"
+    text = path.read_text(encoding="utf-8")
+    if text != notices.render(pinned, build.NINJA):
+        fail("dist/NOTICES.txt is not what notices.py collects from work/")
+    digest, name = (build.DIST / "NOTICES.txt.sha256").read_text(encoding="utf-8").split()
+    if name != path.name or digest != build.sha256(path):
+        fail("NOTICES.txt.sha256 does not match NOTICES.txt")
+    sections = re.split(r"\n={78}\n(?=libopus |dav1d )", text)
+    for name, library in (("opus", "libopus"), ("dav1d", "dav1d")):
+        title = f"{library} {pinned[name]['version']} ("
+        section = next((s for s in sections if s.startswith(title)), None)
+        if section is None:
+            fail(f"NOTICES.txt has no section for {library} {pinned[name]['version']}")
+        # The COPYING of the tarball in dist/, read here and not by notices.py.
+        with tarfile.open(build.DIST / pinned[name]["url"].rsplit("/", 1)[1]) as tar:
+            (member,) = [m for m in tar.getmembers() if m.name.count("/") == 1 and m.name.endswith("/COPYING")]
+            copying = tar.extractfile(member).read().decode("utf-8").rstrip("\n")
+        if copying not in section:
+            fail(f"the {library} section of NOTICES.txt does not hold the COPYING of its tarball")
+    ok(f"NOTICES.txt: {len(text.splitlines())} lines, with its SHA256 file")
+
+
 def main() -> None:
     pinned = build.sources()
     for tool in build.TOOLS:
@@ -149,6 +176,7 @@ def main() -> None:
         check_dash(Path(tmp))
     check_av1_video()
     check_dist()
+    check_notices(pinned)
 
 
 if __name__ == "__main__":
