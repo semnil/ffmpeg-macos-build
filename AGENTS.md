@@ -6,7 +6,7 @@ README.md for what the build holds and how releases are laid out.
 ## Commands
 
 ```sh
-python3.12 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.txt   # Python 3.12 or later
+python3 -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.txt   # python3: a Python 3.12 or later
 .venv/bin/python build.py      # sources -> work/, release files -> dist/
 .venv/bin/python check.py      # checks work/prefix/bin and dist/
 python3 check_upstream.py      # exits 1 when an upstream release is newer than sources.json

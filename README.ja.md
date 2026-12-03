@@ -30,10 +30,10 @@
 
 ## ビルドのしかた
 
-Xcode のコマンドラインツールと Python 3.12 以降がある Apple Silicon の macOS で (コマンドラインツールの `python3` は 3.9 で、固定したビルドの道具を入れられない):
+Xcode のコマンドラインツールと Python 3.12 以降がある Apple Silicon の macOS で行う。最初のコマンドの `python3` は、`python3 --version` が 3.12 以降のときだけそのまま使い、そうでなければ、入れてある Python 3.12 以降のコマンド名か絶対パスに置き換える (コマンドラインツールの `/usr/bin/python3` は 3.9 で、固定したビルドの道具を入れられない)。
 
 ```sh
-python3.12 -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install --require-hashes -r requirements.txt
 .venv/bin/python build.py
 .venv/bin/python check.py
