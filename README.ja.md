@@ -39,15 +39,27 @@ python3 -m venv .venv
 .venv/bin/python check.py
 ```
 
-`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリを確かめる: つながるライブラリ、動く一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、AV1 のデコード。
+`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリを確かめる: つながるライブラリ、対象とする一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、AV1 のデコード。
 
 ## ワークフロー
 
 | ワークフロー | いつ | 何を |
 |---|---|---|
-| `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す |
-| `release.yml` | タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く。公開は人が行う |
-| `upstream.yml` | 毎日、手動 | FFmpeg・libopus・dav1d に `sources.json` より新しいリリースがあると失敗する |
+| `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名か公開の SHA256 で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作って自動マージを有効にする |
+| `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
+| `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。公開は人が行う |
+
+上流のリリースは、人の手なしで下書きのリリースまで進む。下書きの公開は人が行う。`sources.json` 以外の変更は、タグを push してリリースする。
+
+`upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。
+
+自動化に要るリポジトリの設定:
+
+- analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く
+- 「Allow auto-merge」を有効にする
+- `main` に、チェック `Build and Check on macOS 🍎` を必須にする ruleset を置く (無いと、`upstream.yml` は自動マージを有効にしない)
+
+この形にした理由は [docs/decisions.md](docs/decisions.md) にある。
 
 ## ライセンス
 
