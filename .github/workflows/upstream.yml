@@ -72,20 +72,43 @@ jobs:
           REQUIRED_CHECK: Build and Check on macOS 🍎
         run: |
           set -euo pipefail
-          open=$(gh pr list --state open --json number,headRefName \
-            --jq '[.[] | select(.headRefName | startswith("upstream/")) | "#\(.number)"] | join(" ")')
-          if [[ -n "${open}" ]]; then
-            echo "::notice::a pull request of an earlier run is still open, so this run opens none: ${open}"
-            exit 0
-          fi
           # Without the required check, auto-merge would merge the pull request before its build ran.
-          if [[ "${AUTO_MERGE}" == true ]]; then
+          require_build_check() {
+            local required
             required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" \
               --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
             if ! grep -qxF "${REQUIRED_CHECK}" <<< "${required}"; then
               echo "::error::main's rules do not require the check '${REQUIRED_CHECK}', so auto-merge would not wait for the build"
               exit 1
             fi
+          }
+
+          open=$(gh pr list --state open --json number,headRefName,headRefOid,autoMergeRequest \
+            --jq '[.[] | select(.headRefName | startswith("upstream/"))]')
+          if [[ $(jq length <<< "${open}") -gt 0 ]]; then
+            numbers=$(jq -r '[.[] | "#\(.number)"] | join(" ")' <<< "${open}")
+            # An earlier run that stopped between opening its pull request and turning auto-merge on: turn it on now,
+            # when that pull request changes sources.json alone, to exactly what this run checked, and every update
+            # in it is signed. Anything else (a person's commit, a libopus update, newer releases) is left as it is.
+            if [[ "${AUTO_MERGE}" == true && $(jq length <<< "${open}") -eq 1 ]] \
+              && jq -e '.[0].autoMergeRequest == null' <<< "${open}" > /dev/null; then
+              number=$(jq -r '.[0].number' <<< "${open}")
+              head=$(jq -r '.[0].headRefOid' <<< "${open}")
+              files=$(gh pr view "${number}" --json files --jq '[.files[].path] | join(" ")')
+              git fetch --quiet origin "refs/pull/${number}/head"
+              if [[ "${files}" == sources.json && $(git rev-parse FETCH_HEAD) == "${head}" ]] \
+                && git diff --quiet FETCH_HEAD -- sources.json; then
+                require_build_check
+                GH_TOKEN="${APP_TOKEN}" gh pr merge "${number}" --auto --merge --match-head-commit "${head}"
+                echo "turned auto-merge on for #${number}, left without it by an earlier run" | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+            echo "::notice::a pull request of an earlier run is still open, so this run opens none: ${numbers}"
+            exit 0
+          fi
+          if [[ "${AUTO_MERGE}" == true ]]; then
+            require_build_check
           fi
 
           bot_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
