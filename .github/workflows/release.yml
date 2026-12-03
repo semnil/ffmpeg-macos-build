@@ -15,6 +15,10 @@ jobs:
     name: Build, Check and Draft the Release 📦
     runs-on: macos-15
     timeout-minutes: 45
+    defaults:
+      run:
+        # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
+        shell: bash
     permissions:
       contents: write # gh release create
     steps:

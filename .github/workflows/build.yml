@@ -15,6 +15,10 @@ jobs:
     name: Build and Check on macOS 🍎
     runs-on: macos-15
     timeout-minutes: 40
+    defaults:
+      run:
+        # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
