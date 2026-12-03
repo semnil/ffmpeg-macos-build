@@ -1,0 +1,48 @@
+# Build ffmpeg and ffprobe on a macOS runner and check them: on every push, every pull request and by hand.
+# The files build.py writes to dist/ are kept as the run's artifact.
+name: Build 🔨
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Check on macOS 🍎
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the Build Tools 🧰
+        timeout-minutes: 5
+        run: python -m pip install --require-hashes -r requirements.txt
+      - name: Show the Runner 🔎
+        run: |
+          sw_vers
+          sysctl -n hw.ncpu machdep.cpu.brand_string
+          clang --version
+          which -a pkg-config pkgconf || true
+      - name: Build 🔨
+        timeout-minutes: 30
+        run: python build.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check 🧪
+        timeout-minutes: 5
+        run: python check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error

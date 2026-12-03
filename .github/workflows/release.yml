@@ -1,0 +1,59 @@
+# Build, check and put the files of dist/ into a draft release named after the pushed tag (v<ffmpeg version>-<n>).
+# A person reads the draft and publishes it; the analyze apps take a published release only.
+name: Release 📦
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, Check and Draft the Release 📦
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        # Explicit bash runs with -o pipefail, so a failing python before `| tee` fails the step.
+        shell: bash
+    permissions:
+      contents: write # gh release create
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the Build Tools 🧰
+        timeout-minutes: 5
+        run: python -m pip install --require-hashes -r requirements.txt
+      - name: Check the Tag Names the Pinned FFmpeg 🏷️
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python -c 'import json; print(json.load(open("sources.json"))["ffmpeg"]["version"])')
+          number=${TAG#"v$version-"}
+          if [ "$number" = "$TAG" ] || ! [[ "$number" =~ ^[0-9]+$ ]]; then
+            echo "::error::the tag $TAG is not v$version-<number>: v, the ffmpeg version sources.json pins, a hyphen and digits only"
+            exit 1
+          fi
+      - name: Build 🔨
+        timeout-minutes: 30
+        run: python build.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check 🧪
+        timeout-minutes: 5
+        run: python check.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Draft the Release 📦
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file dist/BUILD-INFO.txt dist/*
+          gh release view "$TAG" --json assets --jq '.assets[].name' | sort > uploaded.txt
+          (cd dist && ls) | sort > built.txt
+          diff built.txt uploaded.txt

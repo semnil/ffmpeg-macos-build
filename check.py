@@ -1,0 +1,133 @@
+"""Check the ffmpeg and ffprobe that build.py put in work/prefix/bin, and the release files in dist/.
+
+    python check.py
+
+Each check prints one line; the script exits non-zero after the first that fails.
+"""
+
+import math
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+import build
+
+BIN = build.WORK / "prefix" / "bin"
+SAMPLES = build.ROOT / "tests"
+SYSTEM_LIBRARIES = ("/usr/lib/", "/System/Library/")
+# The opening of `ffmpeg -L` for an LGPL build (a GPL build says "GNU General Public License" here).
+LICENSE = "under the terms of the GNU Lesser General Public\nLicense as published by the Free Software Foundation; either\nversion 2.1 of the License"
+
+
+def ok(message: str) -> None:
+    print(f"ok: {message}")
+
+
+def fail(message: str) -> None:
+    sys.exit(f"FAILED: {message}")
+
+
+def output(cmd: list, check: bool = True) -> subprocess.CompletedProcess:
+    result = subprocess.run([str(c) for c in cmd], capture_output=True, text=True)
+    if check and result.returncode != 0:
+        fail(f"{' '.join(map(str, cmd))} exited with {result.returncode}:\n{result.stderr[-2000:]}")
+    return result
+
+
+def check_linkage(tool: str) -> None:
+    lines = output(["otool", "-L", BIN / tool]).stdout.splitlines()[1:]
+    libraries = [line.split(" (", 1)[0].strip() for line in lines]
+    outside = [lib for lib in libraries if not lib.startswith(SYSTEM_LIBRARIES)]
+    if outside:
+        fail(f"{tool} links libraries macOS does not ship: {outside}")
+    ok(f"{tool} links only libraries macOS ships ({len(libraries)})")
+
+
+def check_minimum_os(tool: str) -> None:
+    text = output(["vtool", "-show-build", BIN / tool]).stdout
+    minos = re.search(r"minos (\S+)", text)
+    if not minos or minos.group(1) != build.DEPLOYMENT_TARGET:
+        fail(f"{tool} has minos {minos and minos.group(1)}, not {build.DEPLOYMENT_TARGET}")
+    ok(f"{tool} is built for macOS {build.DEPLOYMENT_TARGET} and later (minos)")
+
+
+def check_version_and_license(pinned: dict) -> None:
+    version = output([BIN / "ffmpeg", "-hide_banner", "-version"]).stdout.splitlines()[0]
+    if not version.startswith(f"ffmpeg version {pinned['ffmpeg']['version']} "):
+        fail(f"ffmpeg reports {version!r}, sources.json pins {pinned['ffmpeg']['version']}")
+    license_text = output([BIN / "ffmpeg", "-hide_banner", "-L"]).stdout
+    if LICENSE not in license_text:
+        fail(f"ffmpeg -L does not state the LGPL version 2.1 or later:\n{license_text[:500]}")
+    ok(f"{version}, LGPL version 2.1 or later")
+
+
+def check_loudness(tmp: Path) -> None:
+    """ebur128 on a 1 kHz sine of peak 0.125 (the sine source's default) in both channels.
+
+    BS.1770 gives 10*log10(2 * 0.125**2 / 2) = -18.1 LUFS integrated and 20*log10(0.125) = -18.1 dBTP true peak.
+    """
+    tone = tmp / "tone.wav"
+    output([BIN / "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+            "sine=frequency=1000:sample_rate=48000:duration=10", "-af", "pan=stereo|c0=c0|c1=c0",
+            "-c:a", "pcm_s16le", tone])
+    stderr = output([BIN / "ffmpeg", "-hide_banner", "-nostats", "-i", tone, "-af", "ebur128=peak=true", "-f",
+                     "null", "-"]).stderr
+    summary = stderr[stderr.rfind("Summary"):]
+    integrated = float(re.search(r"I:\s*(-?[\d.]+)\s*LUFS", summary).group(1))
+    peak = float(re.search(r"Peak:\s*(-?[\d.]+)\s*dBFS", summary).group(1))
+    expected_integrated = 10 * math.log10(2 * 0.125 ** 2 / 2)
+    expected_peak = 20 * math.log10(0.125)
+    if abs(integrated - expected_integrated) > 0.15 or abs(peak - expected_peak) > 0.15:
+        fail(f"ebur128 gives {integrated} LUFS and {peak} dBTP, expected {expected_integrated:.1f} and "
+             f"{expected_peak:.1f}")
+    ok(f"ebur128: {integrated} LUFS, true peak {peak} dBTP")
+
+
+def check_opus_encoder(tmp: Path) -> None:
+    out = tmp / "tone.opus"
+    output([BIN / "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", tmp / "tone.wav", "-vn", "-acodec",
+            "libopus", out])
+    codec = output([BIN / "ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+                    out]).stdout.strip()
+    if codec != "opus":
+        fail(f"ffprobe reads the libopus output as {codec!r}")
+    ok("libopus encodes, ffprobe reads it back")
+
+
+def check_av1_video() -> None:
+    """The loudness command of analyze-loudness keeps the video stream, so an AV1 video must decode."""
+    output([BIN / "ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error", "-i", SAMPLES / "av1.mp4", "-af",
+            "ebur128=peak=true", "-f", "null", "-"])
+    ok("an AV1 video decodes with its audio")
+
+
+def check_dist() -> None:
+    for tool in build.TOOLS:
+        archive = build.DIST / f"{tool}.zip"
+        with zipfile.ZipFile(archive) as z:
+            if z.namelist() != [tool] or z.read(tool) != (BIN / tool).read_bytes():
+                fail(f"{archive.name} does not hold exactly the built {tool}")
+        digest, name = (build.DIST / f"{tool}.zip.sha256").read_text(encoding="utf-8").split()
+        if name != archive.name or digest != build.sha256(archive):
+            fail(f"{archive.name}.sha256 does not match {archive.name}")
+    ok("dist/ holds the zips and their SHA256 files")
+
+
+def main() -> None:
+    pinned = build.sources()
+    for tool in build.TOOLS:
+        check_linkage(tool)
+        check_minimum_os(tool)
+    check_version_and_license(pinned)
+    with tempfile.TemporaryDirectory() as tmp:
+        check_loudness(Path(tmp))
+        check_opus_encoder(Path(tmp))
+    check_av1_video()
+    check_dist()
+
+
+if __name__ == "__main__":
+    main()

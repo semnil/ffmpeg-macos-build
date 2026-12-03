@@ -1,2 +1,65 @@
 # ffmpeg-macos-build
-Builds ffmpeg and ffprobe for macOS on Apple Silicon from source, for analyze-loudness and analyze-spectrum
+
+[日本語](README.ja.md)
+
+Builds `ffmpeg` and `ffprobe` for macOS on Apple Silicon from source, for the macOS releases of
+[analyze-loudness](https://github.com/semnil/analyze-loudness) and
+[analyze-spectrum](https://github.com/semnil/analyze-spectrum).
+
+## What the build holds
+
+| Component | License | Why |
+|---|---|---|
+| [FFmpeg](https://ffmpeg.org/) | LGPL 2.1 or later | the analyses (`ebur128`, decoding and resampling) |
+| [libopus](https://opus-codec.org/) | BSD 3-Clause | the Opus encoder yt-dlp runs when it extracts audio |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | decoding AV1 video (FFmpeg's own AV1 decoder works only with hardware acceleration, which this build leaves out) |
+
+`sources.json` pins the version, URL and SHA256 of each source tarball. The build:
+
+- links libopus and dav1d statically and detects nothing else (`--disable-autodetect`), so the binaries link only
+  libraries macOS ships;
+- leaves out the GPL components, so FFmpeg is licensed under the LGPL version 2.1 or later;
+- targets macOS 11.0 and later (`MACOSX_DEPLOYMENT_TARGET=11.0`), the oldest macOS the analyze apps support.
+
+## Releases
+
+Each release `v<ffmpeg version>-<n>` holds:
+
+- `ffmpeg.zip` and `ffprobe.zip`, each with one binary, and a `.sha256` file next to each zip (sha256sum format);
+- the three source tarballs the binaries were built from;
+- `BUILD-INFO.txt`: the sources and their SHA256, the compiler, the configuration (`ffmpeg -version`) and the
+  SHA256 of the binaries.
+
+The source tarballs in the release and the build scripts at the release's tag are the complete corresponding source
+of the binaries.
+
+## Building
+
+On macOS on Apple Silicon with the Xcode command line tools and Python 3.12 or later. The first command takes
+`python3` when `python3 --version` says 3.12 or later; otherwise put the command or the full path of an installed
+Python 3.12 or later in its place (the `/usr/bin/python3` of the command line tools is 3.9, which cannot install the
+pinned build tools):
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt
+.venv/bin/python build.py
+.venv/bin/python check.py
+```
+
+`build.py` downloads the sources into `work/`, builds there and writes the release files into `dist/`. `check.py`
+checks the binaries: the libraries they link, the oldest macOS they run on, the version and license, a loudness
+measurement, the Opus encoder and AV1 decoding.
+
+## Workflows
+
+| Workflow | When | What |
+|---|---|---|
+| `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact |
+| `release.yml` | a pushed tag `v*` | builds, checks and puts `dist/` into a draft release; a person publishes it |
+| `upstream.yml` | every day, by hand | fails when FFmpeg, libopus or dav1d has a newer release than `sources.json` |
+
+## License
+
+The scripts in this repository are under the [MIT License](LICENSE). The binaries are under the licenses of the
+components above.

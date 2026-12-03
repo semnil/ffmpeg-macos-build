@@ -1,0 +1,171 @@
+"""Build ffmpeg and ffprobe for macOS on Apple Silicon from the sources sources.json pins.
+
+The build links libopus (the Opus encoder yt-dlp asks for) and dav1d (AV1 decoding) statically, detects nothing
+else (--disable-autodetect), and comes out as LGPL version 2.1 or later. The binaries link only libraries macOS
+ships, and are built for macOS 11.0 and later (MACOSX_DEPLOYMENT_TARGET).
+
+    python build.py          # build into work/ and write the release files into dist/
+
+dist/ then holds ffmpeg.zip and ffprobe.zip (each with one binary), a .sha256 file next to each zip in the
+sha256sum format, the source tarballs, and BUILD-INFO.txt. check.py checks the binaries.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+WORK = ROOT / "work"
+DIST = ROOT / "dist"
+DEPLOYMENT_TARGET = "11.0"
+TOOLS = ("ffmpeg", "ffprobe")
+FFMPEG_CONFIGURE = [
+    "--pkg-config-flags=--static",
+    "--disable-autodetect",
+    "--enable-zlib",
+    "--enable-libopus",
+    "--enable-libdav1d",
+    "--disable-doc",
+    "--disable-ffplay",
+]
+
+
+def sources() -> dict:
+    return json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch(name: str, source: dict) -> Path:
+    """Download the tarball of one source into work/dl/ and check it against the pinned SHA256."""
+    path = WORK / "dl" / source["url"].rsplit("/", 1)[1]
+    if not path.exists() or sha256(path) != source["sha256"]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request(source["url"], headers={"User-Agent": "ffmpeg-macos-build"})
+        with urllib.request.urlopen(request, timeout=60) as response, path.open("wb") as f:
+            shutil.copyfileobj(response, f)
+    actual = sha256(path)
+    if actual != source["sha256"]:
+        sys.exit(f"{name}: {source['url']} has SHA256 {actual}, sources.json pins {source['sha256']}")
+    return path
+
+
+def extract(tarball: Path) -> Path:
+    """Unpack a tarball into a fresh work/src/<top directory> and return that directory."""
+    with tarfile.open(tarball) as tar:
+        (top,) = {member.name.split("/", 1)[0] for member in tar.getmembers()}
+        target = WORK / "src" / top
+        shutil.rmtree(target, ignore_errors=True)
+        tar.extractall(WORK / "src", filter="data")
+    return target
+
+
+def run(cmd: list[str], cwd: Path, env: dict, log: Path) -> None:
+    with log.open("a", encoding="utf-8") as out:
+        out.write(f"$ {' '.join(cmd)}\n")
+        out.flush()
+        result = subprocess.run(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)
+    if result.returncode != 0:
+        tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
+        sys.exit(f"{' '.join(cmd)} exited with {result.returncode} in {cwd}; the end of {log}:\n" + "\n".join(tail))
+
+
+def build(pinned: dict) -> dict:
+    prefix = WORK / "prefix"
+    shutil.rmtree(prefix, ignore_errors=True)
+    logs = WORK / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    jobs = str(os.cpu_count() or 4)
+    env = dict(os.environ, MACOSX_DEPLOYMENT_TARGET=DEPLOYMENT_TARGET,
+               PKG_CONFIG_PATH=str(prefix / "lib" / "pkgconfig"))
+    # meson, ninja and pkg-config come from requirements.txt, next to the Python that runs this script.
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
+    seconds = {}
+
+    start = time.monotonic()
+    tarballs = {name: fetch(name, source) for name, source in pinned.items()}
+    seconds["download"] = time.monotonic() - start
+
+    start = time.monotonic()
+    src = extract(tarballs["opus"])
+    log = logs / "opus.log"
+    run(["./configure", f"--prefix={prefix}", "--disable-shared", "--enable-static", "--disable-doc",
+         "--disable-extra-programs"], src, env, log)
+    run(["make", f"-j{jobs}"], src, env, log)
+    run(["make", "install"], src, env, log)
+    seconds["opus"] = time.monotonic() - start
+
+    start = time.monotonic()
+    src = extract(tarballs["dav1d"])
+    log = logs / "dav1d.log"
+    run(["meson", "setup", "build", f"--prefix={prefix}", "--libdir=lib", "--default-library=static",
+         "--buildtype=release", "-Denable_tools=false", "-Denable_tests=false"], src, env, log)
+    run(["ninja", "-C", "build", f"-j{jobs}"], src, env, log)
+    run(["ninja", "-C", "build", "install"], src, env, log)
+    seconds["dav1d"] = time.monotonic() - start
+
+    start = time.monotonic()
+    src = extract(tarballs["ffmpeg"])
+    log = logs / "ffmpeg.log"
+    run(["./configure", f"--prefix={prefix}", *FFMPEG_CONFIGURE], src, env, log)
+    run(["make", f"-j{jobs}"], src, env, log)
+    run(["make", "install"], src, env, log)
+    seconds["ffmpeg"] = time.monotonic() - start
+    return seconds
+
+
+def package(pinned: dict) -> None:
+    shutil.rmtree(DIST, ignore_errors=True)
+    DIST.mkdir()
+    for tool in TOOLS:
+        binary = WORK / "prefix" / "bin" / tool
+        archive = DIST / f"{tool}.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            info = zipfile.ZipInfo(tool, date_time=(1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o100755 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, binary.read_bytes())
+        (DIST / f"{tool}.zip.sha256").write_text(f"{sha256(archive)}  {archive.name}\n", encoding="utf-8")
+    for name, source in pinned.items():
+        shutil.copy2(fetch(name, source), DIST)
+    ffmpeg = WORK / "prefix" / "bin" / "ffmpeg"
+    version = subprocess.run([str(ffmpeg), "-hide_banner", "-version"], capture_output=True, text=True,
+                             check=True).stdout
+    clang = subprocess.run(["clang", "--version"], capture_output=True, text=True, check=True).stdout
+    lines = ["Built by build.py of ffmpeg-macos-build from these sources (the tarballs are next to this file):", ""]
+    lines += [f"{name} {s['version']}  {s['url']}  sha256 {s['sha256']}" for name, s in pinned.items()]
+    lines += ["", f"MACOSX_DEPLOYMENT_TARGET={DEPLOYMENT_TARGET}", "", clang.strip(), "", version.strip()]
+    lines += ["", "SHA256 of the binaries:"]
+    lines += [f"{sha256(WORK / 'prefix' / 'bin' / tool)}  {tool}" for tool in TOOLS]
+    (DIST / "BUILD-INFO.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    if sys.version_info < (3, 12):
+        sys.exit(f"build.py needs Python 3.12 or later (the build tools of requirements.txt and tarfile's filter), "
+                 f"not {sys.version.split()[0]}")
+    pinned = sources()
+    seconds = build(pinned)
+    package(pinned)
+    for name, value in seconds.items():
+        print(f"{name}: {value:.0f} s")
+    for path in sorted(DIST.iterdir()):
+        print(f"{path.name}: {path.stat().st_size} bytes")
+
+
+if __name__ == "__main__":
+    main()
