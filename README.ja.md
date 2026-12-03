@@ -45,7 +45,7 @@ python3 -m venv .venv
 
 | ワークフロー | いつ | 何を |
 |---|---|---|
-| `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名か公開の SHA256 で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作る。中の更新が全部署名つき (FFmpeg・dav1d) のときだけ、自動マージを有効にする |
+| `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、main での手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名か公開の SHA256 で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作る。中の更新が全部署名つき (FFmpeg・dav1d) のときだけ、自動マージを有効にする |
 | `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
 | `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。公開は人が行う |
 

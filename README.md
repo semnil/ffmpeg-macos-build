@@ -55,7 +55,7 @@ measurement, the Opus encoder and AV1 decoding.
 
 | Workflow | When | What |
 |---|---|---|
-| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
+| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
 | `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
 | `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; a person publishes it |
 

@@ -24,6 +24,8 @@ concurrency:
 jobs:
   upstream:
     name: Take Newer Upstream Releases 🔭
+    # A run by hand can be started on any branch; the pull request must hold the sources.json update alone, from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
