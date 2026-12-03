@@ -137,6 +137,23 @@ def check_dist() -> None:
     ok("dist/ holds the zips and their SHA256 files")
 
 
+def check_notices(pinned: dict) -> None:
+    """NOTICES.txt is what notices.py collects from this build, with its SHA256 file, and names the libraries."""
+    import notices
+
+    path = build.DIST / "NOTICES.txt"
+    text = path.read_text(encoding="utf-8")
+    if text != notices.render(pinned, build.NINJA):
+        fail("dist/NOTICES.txt is not what notices.py collects from work/")
+    digest, name = (build.DIST / "NOTICES.txt.sha256").read_text(encoding="utf-8").split()
+    if name != path.name or digest != build.sha256(path):
+        fail("NOTICES.txt.sha256 does not match NOTICES.txt")
+    for library in (f"libopus {pinned['opus']['version']}", f"dav1d {pinned['dav1d']['version']}"):
+        if f"\n{library} (" not in text:
+            fail(f"NOTICES.txt has no section for {library}")
+    ok(f"NOTICES.txt: {len(text.splitlines())} lines, with its SHA256 file")
+
+
 def main() -> None:
     pinned = build.sources()
     for tool in build.TOOLS:
@@ -149,6 +166,7 @@ def main() -> None:
         check_dash(Path(tmp))
     check_av1_video()
     check_dist()
+    check_notices(pinned)
 
 
 if __name__ == "__main__":

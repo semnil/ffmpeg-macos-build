@@ -32,7 +32,11 @@ Each release `v<ffmpeg version>-<n>` holds:
 - `ffmpeg.zip` and `ffprobe.zip`, each with one binary, and a `.sha256` file next to each zip (sha256sum format);
 - the three source tarballs the binaries were built from;
 - `BUILD-INFO.txt`: the sources and their SHA256, the compiler, the configuration (`ffmpeg -version`) and the
-  SHA256 of the binaries.
+  SHA256 of the binaries;
+- `NOTICES.txt` and its `.sha256` file: the copyright notices and licences of the libopus and dav1d code in the
+  binaries. Their BSD licences ask a binary redistribution to reproduce each notice, and many source files carry
+  notices of their own besides the libraries' `COPYING`. `notices.py` collects them from the comments of the files
+  the build compiled (the sources and the headers they include, as libopus's make and dav1d's ninja recorded them).
 
 The source tarballs in the release and the build scripts at the release's tag are the complete corresponding source
 of the binaries.
@@ -53,7 +57,8 @@ python3 -m venv .venv
 
 `build.py` downloads the sources into `work/`, builds there and writes the release files into `dist/`. `check.py`
 checks the binaries: the libraries they link, the oldest macOS they are built for, the version and license, a loudness
-measurement, the Opus encoder, reading a local DASH manifest and AV1 decoding.
+measurement, the Opus encoder, reading a local DASH manifest, AV1 decoding, and that `NOTICES.txt` is what
+`notices.py` collects from the build.
 
 ## Workflows
 
