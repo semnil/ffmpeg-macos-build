@@ -8,18 +8,18 @@ Builds `ffmpeg` and `ffprobe` for macOS on Apple Silicon from source, for the ma
 
 ## What the build holds
 
-| Component | Version | License | Why |
-|---|---|---|---|
-| [FFmpeg](https://ffmpeg.org/) | 9.1 | LGPL 2.1 or later | the analyses (`ebur128`, decoding and resampling) |
-| [libopus](https://opus-codec.org/) | 1.6.1 | BSD 3-Clause | the Opus encoder yt-dlp runs when it extracts audio |
-| [dav1d](https://code.videolan.org/videolan/dav1d) | 1.5.5 | BSD 2-Clause | decoding AV1 video, which FFmpeg cannot do on its own |
+| Component | License | Why |
+|---|---|---|
+| [FFmpeg](https://ffmpeg.org/) | LGPL 2.1 or later | the analyses (`ebur128`, decoding and resampling) |
+| [libopus](https://opus-codec.org/) | BSD 3-Clause | the Opus encoder yt-dlp runs when it extracts audio |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | decoding AV1 video (FFmpeg's own AV1 decoder works only with hardware acceleration, which this build leaves out) |
 
-`sources.json` pins the URL and SHA256 of each source tarball. The build:
+`sources.json` pins the version, URL and SHA256 of each source tarball. The build:
 
 - links libopus and dav1d statically and detects nothing else (`--disable-autodetect`), so the binaries link only
   libraries macOS ships;
 - leaves out the GPL components, so FFmpeg is licensed under the LGPL version 2.1 or later;
-- runs on macOS 11.0 and later (`MACOSX_DEPLOYMENT_TARGET=11.0`).
+- targets macOS 11.0 and later (`MACOSX_DEPLOYMENT_TARGET=11.0`), the oldest macOS the analyze apps support.
 
 ## Releases
 

@@ -2,7 +2,7 @@
 
 The build links libopus (the Opus encoder yt-dlp asks for) and dav1d (AV1 decoding) statically, detects nothing
 else (--disable-autodetect), and comes out as LGPL version 2.1 or later. The binaries link only libraries macOS
-ships, and run on macOS 11.0 and later.
+ships, and are built for macOS 11.0 and later (MACOSX_DEPLOYMENT_TARGET).
 
     python build.py          # build into work/ and write the release files into dist/
 

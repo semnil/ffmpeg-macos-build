@@ -6,17 +6,17 @@
 
 ## ビルドに入るもの
 
-| 部品 | 版 | ライセンス | 使い道 |
-|---|---|---|---|
-| [FFmpeg](https://ffmpeg.org/) | 9.1 | LGPL 2.1 以降 | 解析 (`ebur128`、デコード、リサンプル) |
-| [libopus](https://opus-codec.org/) | 1.6.1 | BSD 3-Clause | yt-dlp が音声を取り出すときに使う Opus のエンコーダー |
-| [dav1d](https://code.videolan.org/videolan/dav1d) | 1.5.5 | BSD 2-Clause | AV1 の映像のデコード (FFmpeg だけではできない) |
+| 部品 | ライセンス | 使い道 |
+|---|---|---|
+| [FFmpeg](https://ffmpeg.org/) | LGPL 2.1 以降 | 解析 (`ebur128`、デコード、リサンプル) |
+| [libopus](https://opus-codec.org/) | BSD 3-Clause | yt-dlp が音声を取り出すときに使う Opus のエンコーダー |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | AV1 の映像のデコード (FFmpeg 自身の AV1 のデコーダーはハードウェアの支援があるときしか動かず、このビルドはそれを入れない) |
 
-`sources.json` が、それぞれのソースの tar ファイルの URL と SHA256 を固定する。ビルドは次のとおり。
+`sources.json` が、それぞれのソースの tar ファイルの版・URL・SHA256 を固定する。ビルドは次のとおり。
 
 - libopus と dav1d を静的にリンクし、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリがつながるのは macOS に最初から入っているライブラリだけになる
 - GPL の部品を入れないので、FFmpeg のライセンスは LGPL 2.1 以降になる
-- macOS 11.0 以降で動く (`MACOSX_DEPLOYMENT_TARGET=11.0`)
+- macOS 11.0 以降を対象にビルドする (`MACOSX_DEPLOYMENT_TARGET=11.0`)。analyze の 2 つのアプリが対応する一番古い macOS に合わせる
 
 ## リリース
 

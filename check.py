@@ -51,7 +51,7 @@ def check_minimum_os(tool: str) -> None:
     minos = re.search(r"minos (\S+)", text)
     if not minos or minos.group(1) != build.DEPLOYMENT_TARGET:
         fail(f"{tool} has minos {minos and minos.group(1)}, not {build.DEPLOYMENT_TARGET}")
-    ok(f"{tool} runs on macOS {build.DEPLOYMENT_TARGET} and later")
+    ok(f"{tool} is built for macOS {build.DEPLOYMENT_TARGET} and later (minos)")
 
 
 def check_version_and_license(pinned: dict) -> None:
