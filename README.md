@@ -55,12 +55,13 @@ measurement, the Opus encoder and AV1 decoding.
 
 | Workflow | When | What |
 |---|---|---|
-| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), opens a pull request with the GitHub App's token and turns its auto-merge on |
+| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
 | `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
 | `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; a person publishes it |
 
-So an upstream release reaches a draft release with no one's hand; a person publishes the draft. A change other than
-`sources.json` is released by pushing a tag.
+So an FFmpeg or dav1d release reaches a draft release with no one's hand. libopus publishes no signature, only a
+SHA256 on the tarball's own host, so a pull request with a libopus update waits for a person's merge. A person
+publishes every draft. A change other than `sources.json` is released by pushing a tag.
 
 `upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of

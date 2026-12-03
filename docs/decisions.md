@@ -26,20 +26,37 @@ How things work today is in README.md and AGENTS.md.
 - **Decision** (2026-12-03, operator): `upstream.yml` writes newer upstream releases into `sources.json`, opens the pull
   request with the GitHub App's token and turns its auto-merge on; GitHub merges it once main's required check
   (`build.yml`'s macOS build) passes, and the push of `sources.json` makes `release.yml` draft the next release. A
-  person publishes the draft.
+  person publishes the draft. A libopus update is the exception: a person merges it (next section).
 - **Reason**: an update is a change of one file whose build and checks run in CI. In 2026 there were 10 upstream
   releases to take (7 of FFmpeg's newest series, 2 of dav1d, 1 of libopus). The analyze apps already merge the pin of
   a third-party ffmpeg without review (their ffmpeg-watch) and keep the publication of their releases to a person.
 - **What the checks rest on**: FFmpeg publishes no SHA256 file, only a signature, so `check_upstream.py` checks it with
   the release signing key kept in `keys/ffmpeg-devel.asc` (fingerprint `FCF986EA15E6E293A5644F10B4322F04D67658D8`).
-  libopus is checked against its `SHA256SUMS.txt` and dav1d against its `.sha256`, both fetched over HTTPS from the
-  host of the tarball.
+  dav1d is checked against its `.sha256` and its signature (next section). libopus is checked against its
+  `SHA256SUMS.txt` only.
 - **Why the App's token**: a pull request or push made with `GITHUB_TOKEN` starts no other workflow (GitHub's
   "GITHUB_TOKEN" documentation; `workflow_dispatch` and `repository_dispatch` are the exceptions), so `build.yml`
   would not run on the pull request.
 - **Rejected alternatives**: keeping every step by hand (a failing scheduled check, then a person's pull request, merge,
   tag and publication); opening the pull request automatically and leaving the merge to a person; publishing the
   release automatically too, which would change the rule that a person publishes a draft release.
+
+## dav1d is checked against its signature, and libopus waits for a person
+
+- **Decision** (2026-12-03, operator, after a security review of this change): a dav1d update is also checked against
+  the signature next to its tarball, made by the "VideoLAN Release Signing Key" (`keys/videolan.asc`, fingerprint
+  `65F7C6B4206BD057A7EB73787180713BE58D1ADC`), and is merged automatically like FFmpeg. A pull request with a libopus
+  update gets no auto-merge; a person merges it.
+- **Reason**: a SHA256 fetched from the tarball's own host shows that the download is whole, not that the host was
+  not tampered with. libopus publishes no signature, and the SHA256 that opus-codec.org's download page lists comes
+  from the same address as downloads.xiph.org (140.211.167.215, catfish.xiph.org, by `dig`); xiph/opus on GitHub has
+  no releases. In 2026 that is 1 of the 10 updates.
+- **Limits of the dav1d key**: it is a 1024-bit DSA key, taken from keyserver.ubuntu.com, whose self-signature expired
+  on 2026-08-01. gpg reports its signatures of dav1d 1.5.3, 1.5.4 and 1.5.5 as `VALIDSIG` with `EXPKEYSIG` and exits 0.
+  No VideoLAN page found states its fingerprint (the videolan.org FAQ and security pages, dav1d's README). When VideoLAN
+  signs with another key, the check fails and the pull request is not opened until the key is replaced.
+- **Rejected alternatives**: auto-merging FFmpeg only, leaving dav1d to a person too; keeping the SHA256 checks of both
+  and accepting the risk of a tampered host.
 
 ## The daily check is started from the analyze apps
 
