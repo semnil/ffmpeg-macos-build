@@ -97,6 +97,27 @@ def check_opus_encoder(tmp: Path) -> None:
     ok("libopus encodes, ffprobe reads it back")
 
 
+def check_dash(tmp: Path) -> None:
+    """The analyze apps take a local path the user types, and a DASH manifest (.mpd) with its segments next to it is
+    read through the DASH demuxer, which needs libxml2: ffprobe reads its duration and ebur128 measures its audio."""
+    mpd = tmp / "dash" / "tone.mpd"
+    mpd.parent.mkdir()
+    output([BIN / "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", tmp / "tone.wav", "-c:a", "aac", "-f",
+            "dash", "-seg_duration", "1", mpd])
+    duration = float(output([BIN / "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                             mpd]).stdout.strip())
+    if abs(duration - 10) > 0.1:
+        fail(f"ffprobe reads the DASH manifest as {duration} s long, not 10 s")
+    stderr = output([BIN / "ffmpeg", "-hide_banner", "-nostats", "-i", mpd, "-af", "ebur128", "-f", "null",
+                     "-"]).stderr
+    summary = stderr[stderr.rfind("Summary"):]
+    integrated = float(re.search(r"I:\s*(-?[\d.]+)\s*LUFS", summary).group(1))
+    expected = 10 * math.log10(2 * 0.125 ** 2 / 2)
+    if abs(integrated - expected) > 0.3:
+        fail(f"ebur128 gives {integrated} LUFS for the DASH manifest, expected {expected:.1f}")
+    ok(f"a DASH manifest reads: {duration:.3f} s, {integrated} LUFS")
+
+
 def check_av1_video() -> None:
     """The loudness command of analyze-loudness keeps the video stream, so an AV1 video must decode."""
     output([BIN / "ffmpeg", "-hide_banner", "-nostats", "-loglevel", "error", "-i", SAMPLES / "av1.mp4", "-af",
@@ -125,6 +146,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         check_loudness(Path(tmp))
         check_opus_encoder(Path(tmp))
+        check_dash(Path(tmp))
     check_av1_video()
     check_dist()
 

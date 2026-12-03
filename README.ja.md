@@ -12,9 +12,11 @@
 | [libopus](https://opus-codec.org/) | BSD 3-Clause | yt-dlp が音声を取り出すときに使う Opus のエンコーダー |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | AV1 の映像のデコード (FFmpeg 自身の AV1 のデコーダーはハードウェアの支援があるときしか動かず、このビルドはそれを入れない) |
 
+FFmpeg は、macOS に最初から入っている zlib と libxml2 (`/usr/lib`) にもつながる。libxml2 は、analyze のアプリにパスで渡されたローカルの DASH の音声の `.mpd` (再生の順を書いたファイル) を、FFmpeg の DASH の読み取り機能が読むのに使う。どちらもリリースには入らない。
+
 `sources.json` が、それぞれのソースの tar ファイルの版・URL・SHA256 を固定する。ビルドは次のとおり。
 
-- libopus と dav1d を静的にリンクし、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリがつながるのは macOS に最初から入っているライブラリだけになる
+- libopus と dav1d を静的にリンクし、zlib と libxml2 は macOS のものを使い、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリがつながるのは macOS に最初から入っているライブラリだけになる (macOS の SDK には libxml2 の pkg-config のファイルが無いので、`build.py` が FFmpeg の `configure` のために `work/prefix` に書く)
 - GPL の部品を入れないので、FFmpeg のライセンスは LGPL 2.1 以降になる
 - macOS 11.0 以降を対象にビルドする (`MACOSX_DEPLOYMENT_TARGET=11.0`)。analyze の 2 つのアプリが対応する一番古い macOS に合わせる
 
@@ -39,7 +41,7 @@ python3 -m venv .venv
 .venv/bin/python check.py
 ```
 
-`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリを確かめる: つながるライブラリ、対象とする一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、AV1 のデコード。
+`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリを確かめる: つながるライブラリ、対象とする一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、ローカルの DASH の `.mpd` の読み取り、AV1 のデコード。
 
 ## ワークフロー
 
