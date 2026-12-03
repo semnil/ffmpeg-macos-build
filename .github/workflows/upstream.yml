@@ -1,6 +1,7 @@
 # Take the upstream releases newer than sources.json: write them into sources.json (each tarball checked against its
-# signature or published SHA256, see check_upstream.py), open a pull request with the GitHub App's token and turn its
-# auto-merge on, so GitHub merges it once the required check of main (build.yml's macOS build) passes.
+# signature or published SHA256, see check_upstream.py) and open a pull request with the GitHub App's token. When every
+# update is signed (FFmpeg, dav1d), turn its auto-merge on, so GitHub merges it once the required check of main
+# (build.yml's macOS build) passes; a libopus update, which has no signature, waits for a person's merge.
 #
 # There is no schedule here: GitHub disables the scheduled workflows of a public repository after 60 days without
 # activity, and this repository can go longer than that between releases. The daily ffmpeg-watch of analyze-loudness
@@ -63,6 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          AUTO_MERGE: ${{ steps.update.outputs.auto_merge }}
           CHANGES: ${{ runner.temp }}/changes.md
           # The job name of build.yml that main's ruleset requires.
           REQUIRED_CHECK: Build and Check on macOS 🍎
@@ -75,11 +77,13 @@ jobs:
             exit 0
           fi
           # Without the required check, auto-merge would merge the pull request before its build ran.
-          required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" \
-            --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
-          if ! grep -qxF "${REQUIRED_CHECK}" <<< "${required}"; then
-            echo "::error::main's rules do not require the check '${REQUIRED_CHECK}', so auto-merge would not wait for the build"
-            exit 1
+          if [[ "${AUTO_MERGE}" == true ]]; then
+            required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" \
+              --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')
+            if ! grep -qxF "${REQUIRED_CHECK}" <<< "${required}"; then
+              echo "::error::main's rules do not require the check '${REQUIRED_CHECK}', so auto-merge would not wait for the build"
+              exit 1
+            fi
           fi
 
           bot_id=$(gh api "users/${APP_SLUG}[bot]" --jq .id)
@@ -104,5 +108,9 @@ jobs:
           head=$(git rev-parse HEAD)
           url=$(GH_TOKEN="${APP_TOKEN}" gh pr create --base main --head "${branch}" --title "build: take ${taken}" \
             --body-file "${CHANGES}")
-          GH_TOKEN="${APP_TOKEN}" gh pr merge "${url}" --auto --merge --match-head-commit "${head}"
-          echo "opened ${url} with auto-merge on" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "${AUTO_MERGE}" == true ]]; then
+            GH_TOKEN="${APP_TOKEN}" gh pr merge "${url}" --auto --merge --match-head-commit "${head}"
+            echo "opened ${url} with auto-merge on" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::opened ${url} without auto-merge: an update in it is not signed, so a person merges it"
+          fi
