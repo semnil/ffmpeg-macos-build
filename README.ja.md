@@ -57,7 +57,7 @@ FFmpeg と dav1d のリリースは、人の手なしで下書きのリリース
 
 自動化に要るリポジトリの設定:
 
-- analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く (`GITHUB_TOKEN` で作った pull request は別のワークフローを起動せず、`build.yml` が走らない)
+- analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く (`GITHUB_TOKEN` で作った pull request の `build.yml` は人の承認を待つので、必須のチェックがひとりでに始まらない)
 - 「Allow auto-merge」を有効にする
 - `main` に、チェック `Build and Check on macOS 🍎` を必須にする ruleset を置く (無いと、`upstream.yml` は自動マージを有効にしない)
 

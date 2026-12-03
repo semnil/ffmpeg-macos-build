@@ -79,8 +79,9 @@ days without activity, it stops sending, and the other still sends.
 What the automation needs in the repository settings:
 
 - the GitHub App of the analyze apps' `ffmpeg-watch.yml` installed on this repository, with the repository variable
-  `FFMPEG_WATCH_APP_CLIENT_ID` and the secret `FFMPEG_WATCH_APP_PRIVATE_KEY` (a pull request opened with
-  `GITHUB_TOKEN` starts no workflow, so `build.yml` would not run on it);
+  `FFMPEG_WATCH_APP_CLIENT_ID` and the secret `FFMPEG_WATCH_APP_PRIVATE_KEY` (the `build.yml` run of a pull
+  request opened with `GITHUB_TOKEN` waits for a person to approve it, so the required check would not start by
+  itself);
 - "Allow auto-merge" on;
 - a ruleset on `main` that requires the check `Build and Check on macOS 🍎` (`upstream.yml` refuses to turn
   auto-merge on without it).
