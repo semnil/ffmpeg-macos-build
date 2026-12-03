@@ -53,15 +53,15 @@ python3 -m venv .venv
 
 FFmpeg と dav1d のリリースは、人の手なしで下書きのリリースまで進む。libopus は署名を出さず、tar ファイルと同じホストの SHA256 しかないので、libopus の更新を含む pull request は人がマージする。下書きの公開は、どれも人が行う。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
 
-`upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。
+`keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。
+
+`upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。同じ 60 日の決まりは analyze のそれぞれのアプリにも効く。片方が 60 日間動かないと、そのアプリは送らなくなり、もう片方は送り続ける。両方が止まると、毎日の確認も止まる。どちらかのアプリの `ffmpeg-build-dispatch.yml` を有効に戻すと、そのアプリの次の送信から確認が戻る。main で `upstream.yml` を手で走らせると、その 1 回の確認が走る。
 
 自動化に要るリポジトリの設定:
 
-- analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く
+- analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く (`GITHUB_TOKEN` で作った pull request の `build.yml` は人の承認を待つので、必須のチェックがひとりでに始まらない)
 - 「Allow auto-merge」を有効にする
 - `main` に、チェック `Build and Check on macOS 🍎` を必須にする ruleset を置く (無いと、`upstream.yml` は自動マージを有効にしない)
-
-この形にした理由は [docs/decisions.md](docs/decisions.md) にある。
 
 ## ライセンス
 

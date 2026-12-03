@@ -44,8 +44,8 @@ URLS = {
 }
 # The keyring and the primary key fingerprint a source's signature must come from:
 # "FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>" from https://ffmpeg.org/ffmpeg-devel.asc, and
-# "VideoLAN Release Signing Key" from keyserver.ubuntu.com (a 1024-bit DSA key whose self-signature expired on
-# 2026-08-01; gpg still reports its signatures of dav1d 1.5.3 to 1.5.5 as VALIDSIG, with EXPKEYSIG).
+# "VideoLAN Release Signing Key" from keyserver.ubuntu.com (a 1024-bit DSA key that expired on
+# 2026-08-01; gpg reports a signature by it as VALIDSIG, with EXPKEYSIG, and exits 0).
 SIGNING_KEYS = {
     "ffmpeg": (build.ROOT / "keys" / "ffmpeg-devel.asc", "FCF986EA15E6E293A5644F10B4322F04D67658D8"),
     "dav1d": (build.ROOT / "keys" / "videolan.asc", "65F7C6B4206BD057A7EB73787180713BE58D1ADC"),
