@@ -126,7 +126,10 @@ def check_av1_video() -> None:
     ok("an AV1 video decodes with its audio")
 
 
-def check_dist() -> None:
+def check_dist(pinned: dict) -> None:
+    names = sorted(path.name for path in build.DIST.iterdir())
+    if names != build.release_names(pinned):
+        fail(f"dist/ holds {names}, a release holds {build.release_names(pinned)}")
     for tool in build.TOOLS:
         archive = build.DIST / f"{tool}.zip"
         with zipfile.ZipFile(archive) as z:
@@ -135,7 +138,14 @@ def check_dist() -> None:
         digest, name = (build.DIST / f"{tool}.zip.sha256").read_text(encoding="utf-8").split()
         if name != archive.name or digest != build.sha256(archive):
             fail(f"{archive.name}.sha256 does not match {archive.name}")
-    ok("dist/ holds the zips and their SHA256 files")
+    info = (build.DIST / "BUILD-INFO.txt").read_text(encoding="utf-8").splitlines()
+    for name, source in pinned.items():
+        tree = build.tree_name(name, source)
+        line = next((line for line in info if line.startswith(f"{name} {source['version']} ")), "")
+        # A tarball's URL ends with its name, and the libopus tree is named before its SHA256.
+        if f"{tree}  sha256 {build.sha256(build.DIST / tree)}" not in line:
+            fail(f"BUILD-INFO.txt does not give the SHA256 of {tree} on the line of {name}")
+    ok("dist/ holds the release files, and the zips and source trees match their SHA256")
 
 
 def check_notices(pinned: dict) -> None:
@@ -155,12 +165,12 @@ def check_notices(pinned: dict) -> None:
         section = next((s for s in sections if s.startswith(title)), None)
         if section is None:
             fail(f"NOTICES.txt has no section for {library} {pinned[name]['version']}")
-        # The COPYING of the tarball in dist/, read here and not by notices.py.
-        with tarfile.open(build.DIST / pinned[name]["url"].rsplit("/", 1)[1]) as tar:
+        # The COPYING of the source tree in dist/, read here and not by notices.py.
+        with tarfile.open(build.DIST / build.tree_name(name, pinned[name])) as tar:
             (member,) = [m for m in tar.getmembers() if m.name.count("/") == 1 and m.name.endswith("/COPYING")]
             copying = tar.extractfile(member).read().decode("utf-8").rstrip("\n")
         if copying not in section:
-            fail(f"the {library} section of NOTICES.txt does not hold the COPYING of its tarball")
+            fail(f"the {library} section of NOTICES.txt does not hold the COPYING of its source tree")
     ok(f"NOTICES.txt: {len(text.splitlines())} lines, with its SHA256 file")
 
 
@@ -175,7 +185,7 @@ def main() -> None:
         check_opus_encoder(Path(tmp))
         check_dash(Path(tmp))
     check_av1_video()
-    check_dist()
+    check_dist(pinned)
     check_notices(pinned)
 
 

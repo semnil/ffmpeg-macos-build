@@ -1,7 +1,7 @@
-# Take the upstream releases newer than sources.json: write them into sources.json (each tarball checked against its
-# signature or published SHA256, see check_upstream.py) and open a pull request with the GitHub App's token. When every
-# update is signed (FFmpeg, dav1d), turn its auto-merge on, so GitHub merges it once the required check of main
-# (build.yml's macOS build) passes; a libopus update, which has no signature, waits for a person's merge.
+# Take the upstream releases newer than sources.json: write them into sources.json (each checked against its signature:
+# the FFmpeg and dav1d tarballs, libopus's release tag; see check_upstream.py) and open a pull request with the GitHub
+# App's token. When every update is signed, turn its auto-merge on, so GitHub merges it once the required check of main
+# (build.yml's macOS build) passes; an update without a signature check_upstream.py checks waits for a person's merge.
 #
 # There is no schedule here: GitHub disables the scheduled workflows of a public repository after 60 days without
 # activity, and this repository can go longer than that between releases. The daily ffmpeg-watch of analyze-loudness
@@ -93,8 +93,8 @@ jobs:
             numbers=$(jq -r '[.[] | "#\(.number)"] | join(" ")' <<< "${open}")
             # An earlier run that stopped between opening its pull request and turning auto-merge on: turn it on now,
             # when that pull request changes sources.json alone, to exactly what this run checked, every update in it
-            # is signed, and nobody has touched its auto-merge or base. Anything else (a person's commit or decision, a
-            # libopus update, newer releases) is left as it is.
+            # is signed, and nobody has touched its auto-merge or base. Anything else (a person's commit or decision, an
+            # update without a signature check_upstream.py checks, newer releases) is left as it is.
             if [[ "${AUTO_MERGE}" == true && $(jq length <<< "${open}") -eq 1 ]] \
               && jq -e '.[0].autoMergeRequest == null' <<< "${open}" > /dev/null; then
               number=$(jq -r '.[0].number' <<< "${open}")

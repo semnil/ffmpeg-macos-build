@@ -17,7 +17,10 @@ Builds `ffmpeg` and `ffprobe` for macOS on Apple Silicon from source, for the ma
 FFmpeg also links the zlib and the libxml2 that macOS ships (`/usr/lib`); libxml2 is what FFmpeg's DASH demuxer reads
 a `.mpd` manifest with, for a local DASH audio the analyze apps are given as a path. Neither is part of the release.
 
-`sources.json` pins the version, URL and SHA256 of each source tarball. The build:
+`sources.json` pins the version, URL and SHA256 of the FFmpeg and dav1d release tarballs, and for libopus the
+signed release tag in its git repository (the tag object and its commit) and the URL and SHA256 of the DNN model data
+the commit names. libopus is built from that commit with meson, not from its release tarball, whose `configure` and
+the rest of the autotools output no signature covers. The build:
 
 - links libopus and dav1d statically, enables zlib and libxml2 from macOS, and detects nothing else
   (`--disable-autodetect`), so the binaries link only libraries macOS ships (the macOS SDK has no pkg-config file for
@@ -30,16 +33,19 @@ a `.mpd` manifest with, for a local DASH audio the analyze apps are given as a p
 Each release `v<ffmpeg version>-<n>` holds:
 
 - `ffmpeg.zip` and `ffprobe.zip`, each with one binary, and a `.sha256` file next to each zip (sha256sum format);
-- the three source tarballs the binaries were built from;
-- `BUILD-INFO.txt`: the sources and their SHA256, the compiler, the configuration (`ffmpeg -version`) and the
-  SHA256 of the binaries;
+- the source trees the binaries were built from: the FFmpeg and dav1d release tarballs and
+  `opus-<version>-<commit>.tar.gz` (`git archive` of the libopus commit);
+- `BUILD-INFO.txt`: the sources (their SHA256, and the libopus tag and commit), the compiler, the configuration
+  (`ffmpeg -version`) and the SHA256 of the binaries. It also names the URL and SHA256 of the libopus DNN model data,
+  which the libopus meson build needs to find but none of the files it compiles reads (the DNN features stay off), so
+  the release leaves it out;
 - `NOTICES.txt` and its `.sha256` file: the copyright notices and licences of the libopus and dav1d code in the
   binaries: each library's `COPYING`, then the notices of its files. Their BSD licences ask a binary redistribution to reproduce each notice, and many source files carry
   notices of their own besides the libraries' `COPYING`. `notices.py` collects them from the comments of the files
-  the build compiled (the sources and the headers they include, as libopus's make and dav1d's ninja recorded them).
+  the build compiled (the sources and the headers they include, as the ninja of each library recorded them).
 
-The source tarballs in the release and the build scripts at the release's tag are the complete corresponding source
-of the binaries.
+The source trees in the release and the build scripts at the release's tag are the complete corresponding source of
+the binaries.
 
 ## Building
 
@@ -64,21 +70,23 @@ measurement, the Opus encoder, reading a local DASH manifest, AV1 decoding, and 
 
 | Workflow | When | What |
 |---|---|---|
-| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
+| `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature (`check_upstream.py --update`), and opens a pull request with the GitHub App's token with its auto-merge on |
 | `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
 | `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; opens an issue `Publish the draft release <tag>` assigned to the repository's owner, so that GitHub notifies the owner; a person publishes the draft |
 | `published.yml` | a published release | closes the issue `release.yml` opened for it |
 
-So an FFmpeg or dav1d release reaches a draft release with no one's hand. libopus publishes no signature, only a
-SHA256 on the tarball's own host, so a pull request with a libopus update waits for a person's merge. A person
-publishes every draft. A change other than `sources.json` is released by pushing a tag. `release.yml` run again for
+So an FFmpeg, libopus or dav1d release reaches a draft release with no one's hand; a person publishes every draft.
+libopus signs its release tags, not its tarballs: `check_upstream.py` checks the tag's signature by the key in
+`keys/opus.asc`, that the signed tag names the version and its commit, and the model data against the SHA256 the
+commit's `autogen.sh` names. A change other than `sources.json` is released by pushing a tag. `release.yml` run again for
 the same commit or tag never deletes or replaces a release; when an earlier run left a draft missing some files, it
 fails, and a person deletes that draft and runs it again.
 
 The dav1d signing key in `keys/videolan.asc` is a 1024-bit DSA key that expired on 2026-08-01; gpg reports a
 signature by it as `VALIDSIG` (with `EXPKEYSIG`) and exits 0, which `check_upstream.py` accepts. When VideoLAN signs
 with another key, the check fails and no pull request is opened until the key and its fingerprint in `SIGNING_KEYS`
-are replaced.
+are replaced. The libopus signing key in `keys/opus.asc` (Jean-Marc Valin's, the one GitHub verifies his release tags
+with) is valid until 2027-10-18.
 
 `upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of

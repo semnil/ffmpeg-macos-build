@@ -6,8 +6,14 @@
   },
   "opus": {
     "version": "1.6.1",
-    "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
-    "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
+    "git": "https://github.com/xiph/opus.git",
+    "tag": "v1.6.1",
+    "tag_object": "a5d6c1b6f4e582df97390f9ac5c6e7c51cbffffe",
+    "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be",
+    "model": {
+      "url": "https://media.xiph.org/opus/models/opus_data-a5177ec6fb7d15058e99e57029746100121f68e4890b1467d4094aa336b6013e.tar.gz",
+      "sha256": "a5177ec6fb7d15058e99e57029746100121f68e4890b1467d4094aa336b6013e"
+    }
   },
   "dav1d": {
     "version": "1.5.5",
