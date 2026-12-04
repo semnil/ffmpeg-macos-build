@@ -1,0 +1,34 @@
+# Close the issue release.yml opened for a draft release, once a person publishes that release.
+name: Close the Publish Issue 📭
+
+on:
+  release:
+    types:
+      - published
+
+permissions: {}
+
+jobs:
+  close:
+    name: Close the Issue of the Published Release 📭
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write # gh issue close
+    steps:
+      - name: Close the Issue 📭
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # The title release.yml gives the issue.
+          TITLE: Publish the draft release ${{ github.event.release.tag_name }}
+          URL: ${{ github.event.release.html_url }}
+        run: |
+          numbers=$(gh issue list --state open --limit 1000 --json number,title \
+            --jq '.[] | select(.title == env.TITLE) | .number')
+          if [[ -z "$numbers" ]]; then
+            echo "::notice::no open issue '$TITLE'"
+          fi
+          for number in $numbers; do
+            gh issue close "$number" --comment "Published: $URL"
+          done

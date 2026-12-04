@@ -66,7 +66,8 @@ measurement, the Opus encoder, reading a local DASH manifest, AV1 decoding, and 
 |---|---|---|
 | `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature or published SHA256 (`check_upstream.py --update`), and opens a pull request with the GitHub App's token; it turns the pull request's auto-merge on when every update in it is signed (FFmpeg, dav1d) |
 | `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
-| `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; a person publishes it |
+| `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; opens an issue `Publish the draft release <tag>` assigned to the repository's owner, so that GitHub notifies the owner; a person publishes the draft |
+| `published.yml` | a published release | closes the issue `release.yml` opened for it |
 
 So an FFmpeg or dav1d release reaches a draft release with no one's hand. libopus publishes no signature, only a
 SHA256 on the tarball's own host, so a pull request with a libopus update waits for a person's merge. A person

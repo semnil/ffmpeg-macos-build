@@ -10,6 +10,10 @@
 # person may publish at any time: when a release of the same commit (a push of main) or the same tag exists, published
 # or a draft with all the files, the run ends; a draft with some of the files missing (an earlier run stopped while
 # uploading) fails the run, and a person deletes that draft before running it again.
+#
+# A draft gets an issue assigned to the repository's owner, so that GitHub notifies the owner (a draft release starts
+# no workflow and sends no notification of its own). A run again opens no second issue for the same draft, and
+# published.yml closes the issue when the release is published.
 name: Release 📦
 
 on:
@@ -40,6 +44,7 @@ jobs:
         shell: bash
     permissions:
       contents: write # gh release create, and gh release list showing the drafts
+      issues: write # the issue that asks the owner to publish the draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +100,11 @@ jobs:
               exit 1
             fi
             echo "::notice::$tag already exists ($([[ "$earlier" == *" true" ]] && echo "a draft with all its files" || echo published)), so this run drafts nothing"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "skip=true"
+              echo "tag=$tag"
+              echo "draft=${earlier##* }"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           {
@@ -127,3 +136,25 @@ jobs:
           gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' | sort > uploaded.txt
           (cd dist && ls) | sort > built.txt
           diff built.txt uploaded.txt
+      - name: Ask the Owner to Publish the Draft 📣
+        # Also when an earlier run drafted the release and stopped before opening the issue.
+        if: steps.tag.outputs.skip == 'false' || steps.tag.outputs.draft == 'true'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # published.yml closes the issue by this title.
+          title="Publish the draft release ${TAG}"
+          titles=$(gh issue list --state all --limit 1000 --json title --jq '.[].title')
+          if grep -qxF "$title" <<< "$titles"; then
+            echo "::notice::an issue '$title' exists, so this run opens none"
+            exit 0
+          fi
+          url=$(gh release view "$TAG" --json url --jq .url)
+          body="release.yml drafted ${TAG} (${RUN_URL}). Read the draft and publish it: ${url}
+
+          The analyze apps take a published release only. published.yml closes this issue when ${TAG} is published."
+          gh issue create --title "$title" --body "$body" --assignee "${GITHUB_REPOSITORY_OWNER}"
