@@ -138,7 +138,14 @@ def check_dist(pinned: dict) -> None:
         digest, name = (build.DIST / f"{tool}.zip.sha256").read_text(encoding="utf-8").split()
         if name != archive.name or digest != build.sha256(archive):
             fail(f"{archive.name}.sha256 does not match {archive.name}")
-    ok("dist/ holds the release files, and the zips match their SHA256 files")
+    info = (build.DIST / "BUILD-INFO.txt").read_text(encoding="utf-8").splitlines()
+    for name, source in pinned.items():
+        tree = build.tree_name(name, source)
+        line = next((line for line in info if line.startswith(f"{name} {source['version']} ")), "")
+        # A tarball's URL ends with its name, and the libopus tree is named before its SHA256.
+        if f"{tree}  sha256 {build.sha256(build.DIST / tree)}" not in line:
+            fail(f"BUILD-INFO.txt does not give the SHA256 of {tree} on the line of {name}")
+    ok("dist/ holds the release files, and the zips and source trees match their SHA256")
 
 
 def check_notices(pinned: dict) -> None:

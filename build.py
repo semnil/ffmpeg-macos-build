@@ -253,7 +253,8 @@ def package(pinned: dict) -> None:
     for name, s in pinned.items():
         if "git" in s:
             lines.append(f"{name} {s['version']}  {s['git']} tag {s['tag']} (tag object {s['tag_object']}, commit "
-                         f"{s['commit']}), as {tree_name(name, s)}; model data, which nothing compiled reads (not in the release): "
+                         f"{s['commit']}), as {tree_name(name, s)}  sha256 {sha256(DIST / tree_name(name, s))}; model data, "
+                         f"which nothing compiled reads (not in the release): "
                          f"{s['model']['url']}  sha256 {s['model']['sha256']}")
         else:
             lines.append(f"{name} {s['version']}  {s['url']}  sha256 {s['sha256']}")
