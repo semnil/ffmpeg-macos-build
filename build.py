@@ -79,6 +79,11 @@ def fetch(name: str, source: dict) -> Path:
     return path
 
 
+def git(args: list[str], repo: Path) -> str:
+    return subprocess.run(["git", "--git-dir", str(repo), *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
 def tag_objects(repo: Path, ref: str) -> tuple[str, ...]:
     """(tag object, commit) of a tag in a repository, or () when the repository does not have it."""
     result = subprocess.run(["git", "--git-dir", str(repo), "rev-parse", ref, f"{ref}^{{commit}}"],
