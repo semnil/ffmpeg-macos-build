@@ -25,6 +25,7 @@ python3 check_upstream.py --update   # writes those releases into sources.json, 
 - Keep the binaries linking only libraries macOS ships, and `MACOSX_DEPLOYMENT_TARGET` at the oldest macOS the
   analyze apps support (`LSMinimumSystemVersion` in their specs).
 - A release is `v<ffmpeg version>-<n>`. `release.yml` drafts the next number for a push of `sources.json` to main,
-  and drafts a tag a person pushed for any other change. A person publishes the draft; CI never pushes tags or
+  and drafts a tag a person pushed for any other change, then opens an issue assigned to the owner (a draft sends no
+  notification of its own); `published.yml` closes it. A person publishes the draft; CI never pushes tags or
   publishes releases (a draft has no tag until it is published).
 - Third-party actions are pinned to a full commit SHA with a version comment.

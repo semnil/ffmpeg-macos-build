@@ -50,7 +50,8 @@ python3 -m venv .venv
 |---|---|---|
 | `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、main での手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名か公開の SHA256 で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作る。中の更新が全部署名つき (FFmpeg・dav1d) のときだけ、自動マージを有効にする |
 | `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
-| `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。公開は人が行う |
+| `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。リポジトリの持ち主を担当者にした issue `Publish the draft release <タグ>` を作り、GitHub が持ち主に通知する。下書きの公開は人が行う |
+| `published.yml` | リリースの公開 | `release.yml` がそのリリースのために作った issue を閉じる |
 
 FFmpeg と dav1d のリリースは、人の手なしで下書きのリリースまで進む。libopus は署名を出さず、tar ファイルと同じホストの SHA256 しかないので、libopus の更新を含む pull request は人がマージする。下書きの公開は、どれも人が行う。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
 
