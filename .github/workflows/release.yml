@@ -153,8 +153,20 @@ jobs:
             echo "::notice::an issue '$title' exists, so this run opens none"
             exit 0
           fi
-          url=$(gh release view "$TAG" --json url --jq .url)
+          state=$(gh release view "$TAG" --json isDraft,url --jq '"\(.isDraft) \(.url)"')
+          read -r draft url <<< "$state"
+          if [[ "$draft" != true ]]; then
+            echo "::notice::$TAG is already published, so this run opens no issue"
+            exit 0
+          fi
           body="release.yml drafted ${TAG} (${RUN_URL}). Read the draft and publish it: ${url}
 
           The analyze apps take a published release only. published.yml closes this issue when ${TAG} is published."
-          gh issue create --title "$title" --body "$body" --assignee "${GITHUB_REPOSITORY_OWNER}"
+          issue=$(gh issue create --title "$title" --body "$body" --assignee "${GITHUB_REPOSITORY_OWNER}")
+          # A release published while the issue was being opened: published.yml may have looked for the issue before it
+          # existed, so close it here.
+          state=$(gh release view "$TAG" --json isDraft,url --jq '"\(.isDraft) \(.url)"')
+          read -r draft url <<< "$state"
+          if [[ "$draft" != true ]]; then
+            gh issue close "$issue" --comment "Published: $url"
+          fi
