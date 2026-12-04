@@ -7,11 +7,19 @@ version 2.1 or later. The binaries link only libraries macOS ships, and are buil
 
     python build.py          # build into work/ and write the release files into dist/
 
-dist/ then holds ffmpeg.zip and ffprobe.zip (each with one binary), the source tarballs, BUILD-INFO.txt, and
-NOTICES.txt (the copyright notices and licences of the libopus and dav1d code in the binaries, from notices.py), with a
-.sha256 file in the sha256sum format next to each zip and to NOTICES.txt. check.py checks the binaries.
+FFmpeg and dav1d are built from their release tarballs. libopus is built from the commit of its signed release tag
+(`git archive` of that commit) with meson, together with the DNN model data its meson build needs to find, which the
+release commit names by SHA256; its release tarball carries files that no signature covers (configure and the rest of
+the autotools output, written when the tarball was made). The DNN features stay off, so none of the files the build
+compiles reads the model data, and the release leaves it out: BUILD-INFO.txt names its URL and SHA256.
+
+dist/ then holds ffmpeg.zip and ffprobe.zip (each with one binary), the source trees (the FFmpeg and dav1d tarballs
+and the libopus tarball made from its commit), BUILD-INFO.txt, and NOTICES.txt (the copyright notices and licences of
+the libopus and dav1d code in the binaries, from notices.py), with a .sha256 file in the sha256sum format next to each
+zip and to NOTICES.txt. check.py checks the binaries.
 """
 
+import gzip
 import hashlib
 import json
 import os
@@ -57,7 +65,8 @@ def sha256(path: Path) -> str:
 
 
 def fetch(name: str, source: dict) -> Path:
-    """Download the tarball of one source into work/dl/ and check it against the pinned SHA256."""
+    """Download one file of a source (a tarball, the libopus model data) into work/dl/ and check it against the pinned
+    SHA256."""
     path = WORK / "dl" / source["url"].rsplit("/", 1)[1]
     if not path.exists() or sha256(path) != source["sha256"]:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +77,55 @@ def fetch(name: str, source: dict) -> Path:
     if actual != source["sha256"]:
         sys.exit(f"{name}: {source['url']} has SHA256 {actual}, sources.json pins {source['sha256']}")
     return path
+
+
+def git(args: list[str], repo: Path) -> str:
+    return subprocess.run(["git", "--git-dir", str(repo), *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def fetch_tag(name: str, source: dict) -> Path:
+    """Fetch the pinned tag of a git source into a bare repository in work/dl/, check that the tag and its commit are
+    the pinned objects, and write work/dl/<name>-<version>-<commit>.tar.gz from the commit (`git archive`, with the
+    top directory <name>-<version>/)."""
+    repo = WORK / "dl" / f"{name}.git"
+    if not repo.exists():
+        subprocess.run(["git", "init", "--quiet", "--bare", str(repo)], check=True)
+    ref = f"refs/tags/{source['tag']}"
+    subprocess.run(["git", "--git-dir", str(repo), "fetch", "--quiet", "--depth", "1", "--no-tags", source["git"],
+                    f"+{ref}:{ref}"], check=True)
+    tag_object, commit = git(["rev-parse", ref], repo), git(["rev-parse", f"{ref}^{{commit}}"], repo)
+    if (tag_object, commit) != (source["tag_object"], source["commit"]):
+        sys.exit(f"{name}: {source['git']} {source['tag']} is the tag object {tag_object} of the commit {commit}, "
+                 f"sources.json pins {source['tag_object']} of {source['commit']}")
+    path = WORK / "dl" / tree_name(name, source)
+    archive = subprocess.run(["git", "--git-dir", str(repo), "archive", "--format=tar",
+                              f"--prefix={name}-{source['version']}/", commit], capture_output=True, check=True).stdout
+    # mtime=0 in the gzip header, so the same commit makes the same file.
+    path.write_bytes(gzip.compress(archive, mtime=0))
+    return path
+
+
+def tree_name(name: str, source: dict) -> str:
+    """The name of the file in dist/ that holds the source tree of one source: its tarball, or for a git source the
+    tarball fetch_tag makes from the pinned commit."""
+    if "git" in source:
+        return f"{name}-{source['version']}-{source['commit'][:12]}.tar.gz"
+    return source["url"].rsplit("/", 1)[1]
+
+
+def source_files(name: str, source: dict) -> list[Path]:
+    """The files of one source in work/dl/, fetched and checked. The first is the source tree, which dist/ holds."""
+    if "git" in source:
+        return [fetch_tag(name, source), fetch(f"{name} model", source["model"])]
+    return [fetch(name, source)]
+
+
+def release_names(pinned: dict) -> list[str]:
+    """Every file a release holds: the source trees and the files package() writes."""
+    trees = [tree_name(name, source) for name, source in pinned.items()]
+    return sorted(trees + ["BUILD-INFO.txt", "NOTICES.txt", "NOTICES.txt.sha256", "ffmpeg.zip",
+                                          "ffmpeg.zip.sha256", "ffprobe.zip", "ffprobe.zip.sha256"])
 
 
 def extract(tarball: Path) -> Path:
@@ -116,16 +174,26 @@ def build(pinned: dict) -> dict:
     seconds = {}
 
     start = time.monotonic()
-    tarballs = {name: fetch(name, source) for name, source in pinned.items()}
+    files = {name: source_files(name, source) for name, source in pinned.items()}
+    tarballs = {name: paths[0] for name, paths in files.items()}
     seconds["download"] = time.monotonic() - start
 
     start = time.monotonic()
     src = extract(tarballs["opus"])
+    # The model data: meson.build names its files (dnn/*_data.c, .h) and fails without them, but with the DNN features
+    # off, nothing compiled reads them.
+    with tarfile.open(files["opus"][1]) as tar:
+        tar.extractall(src, filter="data")
+    # What `make dist` writes into a release tarball: meson reads the version from it outside a git checkout.
+    (src / "package_version").write_text(f'PACKAGE_VERSION="{pinned["opus"]["version"]}"\n', encoding="utf-8")
     log = logs / "opus.log"
-    run(["./configure", f"--prefix={prefix}", "--disable-shared", "--enable-static", "--disable-doc",
-         "--disable-extra-programs"], src, env, log)
-    run(["make", f"-j{jobs}"], src, env, log)
-    run(["make", "install"], src, env, log)
+    # float-approx: the autotools build turns FLOAT_APPROX on for aarch64 by default (configure.ac) and meson does
+    # not; with it, the Opus that ffmpeg encodes and decodes is the same as with the autotools build.
+    run(["meson", "setup", "build", f"--prefix={prefix}", "--libdir=lib", "--default-library=static",
+         "--buildtype=release", "-Dfloat-approx=true", "-Dtests=disabled", "-Ddocs=disabled",
+         "-Dextra-programs=disabled"], src, env, log)
+    run(["ninja", "-C", "build", f"-j{jobs}"], src, env, log)
+    run(["ninja", "-C", "build", "install"], src, env, log)
     seconds["opus"] = time.monotonic() - start
 
     start = time.monotonic()
@@ -170,14 +238,21 @@ def package(pinned: dict) -> None:
             z.writestr(info, binary.read_bytes())
         (DIST / f"{tool}.zip.sha256").write_text(f"{sha256(archive)}  {archive.name}\n", encoding="utf-8")
     for name, source in pinned.items():
-        shutil.copy2(fetch(name, source), DIST)
+        shutil.copy2(WORK / "dl" / tree_name(name, source), DIST)
     write_with_digest(DIST / "NOTICES.txt", notices.render(pinned, NINJA).encode("utf-8"))
     ffmpeg = WORK / "prefix" / "bin" / "ffmpeg"
     version = subprocess.run([str(ffmpeg), "-hide_banner", "-version"], capture_output=True, text=True,
                              check=True).stdout
     clang = subprocess.run(["clang", "--version"], capture_output=True, text=True, check=True).stdout
-    lines = ["Built by build.py of ffmpeg-macos-build from these sources (the tarballs are next to this file):", ""]
-    lines += [f"{name} {s['version']}  {s['url']}  sha256 {s['sha256']}" for name, s in pinned.items()]
+    lines = ["Built by build.py of ffmpeg-macos-build from these sources (their source trees are next to this file):",
+             ""]
+    for name, s in pinned.items():
+        if "git" in s:
+            lines.append(f"{name} {s['version']}  {s['git']} tag {s['tag']} (tag object {s['tag_object']}, commit "
+                         f"{s['commit']}), as {tree_name(name, s)}; model data, which nothing compiled reads (not in the release): "
+                         f"{s['model']['url']}  sha256 {s['model']['sha256']}")
+        else:
+            lines.append(f"{name} {s['version']}  {s['url']}  sha256 {s['sha256']}")
     lines += ["", f"MACOSX_DEPLOYMENT_TARGET={DEPLOYMENT_TARGET}", "", clang.strip(), "", version.strip()]
     lines += ["", "SHA256 of the binaries:"]
     lines += [f"{sha256(WORK / 'prefix' / 'bin' / tool)}  {tool}" for tool in TOOLS]

@@ -3,8 +3,8 @@
 Their BSD licences ask a binary redistribution to reproduce each copyright notice, and many source files carry notices
 of their own besides the ones in the libraries' COPYING files, so each library's section holds its COPYING and then
 the notices of its files. The files are the ones the build compiled, sources and
-the headers they include, as the compilers recorded them: the dependency files of libopus's make (`.deps/*.Plo`) and
-the dependency log of dav1d's ninja (`ninja -t deps`). From each file the comments before its first line of code are
+the headers they include, as the compilers recorded them in the dependency log of each library's ninja
+(`ninja -t deps`; both are built with meson). From each file the comments before its first line of code are
 read; a file whose comments name no copyright (a generated table, config.h) adds nothing.
 
     render(pinned, ninja) -> the text build.py writes to dist/NOTICES.txt
@@ -21,20 +21,8 @@ LICENCE_START = re.compile(r"^(Redistribution and use|Permission (is hereby gran
 COMMENT_LINE = re.compile(r"^\s*(//+|;+|#(?!\s*(include|define|if|ifdef|ifndef|else|endif|undef|pragma)\b))")
 
 
-def opus_inputs(src: Path) -> set[Path]:
-    """The files of libopus's source tree that make compiled, from the dependency files it wrote."""
-    files = set()
-    for record in src.rglob("*.Plo"):
-        text = record.read_text(encoding="utf-8", errors="replace").replace("\\\n", " ")
-        for line in text.splitlines():
-            _, colon, deps = line.partition(":")
-            if colon:
-                files.update((src / name).resolve() for name in deps.split())
-    return _inside(src, files)
-
-
-def dav1d_inputs(src: Path, ninja: str) -> set[Path]:
-    """The files of dav1d's source tree that ninja compiled, from its dependency log."""
+def inputs(src: Path, ninja: str) -> set[Path]:
+    """The files of a library's source tree that ninja compiled, from its dependency log."""
     out = subprocess.run([ninja, "-C", str(src / "build"), "-t", "deps"], capture_output=True, text=True,
                          check=True).stdout
     files = {(src / "build" / line.strip()).resolve() for line in out.splitlines() if line.startswith("    ")}
@@ -97,12 +85,12 @@ def render(pinned: dict, ninja: str) -> str:
     src = build.WORK / "src"
     opus, dav1d = src / f"opus-{pinned['opus']['version']}", src / f"dav1d-{pinned['dav1d']['version']}"
     sections = [
-        (f"libopus {pinned['opus']['version']}", opus, opus_inputs(opus)),
-        (f"dav1d {pinned['dav1d']['version']}", dav1d, dav1d_inputs(dav1d, ninja)),
+        (f"libopus {pinned['opus']['version']}", opus, inputs(opus, ninja)),
+        (f"dav1d {pinned['dav1d']['version']}", dav1d, inputs(dav1d, ninja)),
     ]
     out = ["The copyright notices and licences of the libopus and dav1d code in ffmpeg and ffprobe: for each library,",
            "its COPYING, then the notices in the comments of the source files the build compiled (written by",
-           "notices.py of ffmpeg-macos-build; the source tarballs are in the release)."]
+           "notices.py of ffmpeg-macos-build; the sources are in the release)."]
     for title, root, files in sections:
         out += ["", "=" * 78, f"{title} ({len(files)} files compiled)", "=" * 78, "", "COPYING:", "",
                 *(root / "COPYING").read_text(encoding="utf-8").rstrip("\n").splitlines(), "", "-" * 78]

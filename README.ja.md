@@ -14,7 +14,7 @@
 
 FFmpeg は、macOS に最初から入っている zlib と libxml2 (`/usr/lib`) にもつながる。libxml2 は、analyze のアプリにパスで渡されたローカルの DASH の音声の `.mpd` (再生の順を書いたファイル) を、FFmpeg の DASH の読み取り機能が読むのに使う。どちらもリリースには入らない。
 
-`sources.json` が、それぞれのソースの tar ファイルの版・URL・SHA256 を固定する。ビルドは次のとおり。
+`sources.json` が、FFmpeg と dav1d のリリースの tar ファイルの版・URL・SHA256 と、libopus の git リポジトリの署名付きのリリースのタグ (タグのオブジェクトとその commit) と、その commit が名指す DNN のモデルのデータの URL・SHA256 を固定する。libopus は、リリースの tar ファイルではなく、その commit から meson でビルドする。tar ファイルの `configure` などの autotools の生成物は、どの署名にも含まれないため。ビルドは次のとおり。
 
 - libopus と dav1d を静的にリンクし、zlib と libxml2 は macOS のものを使い、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリがつながるのは macOS に最初から入っているライブラリだけになる (macOS の SDK には libxml2 の pkg-config のファイルが無いので、`build.py` が FFmpeg の `configure` のために `work/prefix` に書く)
 - GPL の部品を入れないので、FFmpeg のライセンスは LGPL 2.1 以降になる
@@ -25,11 +25,11 @@ FFmpeg は、macOS に最初から入っている zlib と libxml2 (`/usr/lib`) 
 リリース `v<ffmpeg の版>-<n>` には次のものが入る。
 
 - `ffmpeg.zip` と `ffprobe.zip` (それぞれバイナリが 1 つ)。それぞれの隣に `.sha256` (sha256sum の形式)
-- バイナリを作った 3 つのソースの tar ファイル
-- `BUILD-INFO.txt`: ソースとその SHA256、コンパイラー、設定 (`ffmpeg -version`)、バイナリの SHA256
-- `NOTICES.txt` とその `.sha256`: バイナリに入った libopus と dav1d のコードの著作権表示とライセンス。ライブラリごとに、`COPYING` の全文と、ファイルごとの表示を並べる。これらの BSD のライセンスは、バイナリを配るときに、それぞれの著作権表示を添えることを求める。また、多くのソースファイルは、ライブラリの `COPYING` とは別の著作権表示を持つ。`notices.py` が、ビルドがコンパイルしたファイル (ソースと、それが読み込むヘッダー。libopus の make と dav1d の ninja が記録したもの) のコメントから集める
+- バイナリを作ったソースのツリー: FFmpeg と dav1d のリリースの tar ファイルと、libopus の commit を `git archive` した `opus-<版>-<commit>.tar.gz`
+- `BUILD-INFO.txt`: ソース (その SHA256 と、libopus のタグと commit)、コンパイラー、設定 (`ffmpeg -version`)、バイナリの SHA256。libopus の DNN のモデルのデータの URL と SHA256 も書く。libopus の meson のビルドはこのデータがあることを求めるが、コンパイルするファイルはどれもこれを読まない (DNN の機能は切ったまま) ので、リリースには置かない
+- `NOTICES.txt` とその `.sha256`: バイナリに入った libopus と dav1d のコードの著作権表示とライセンス。ライブラリごとに、`COPYING` の全文と、ファイルごとの表示を並べる。これらの BSD のライセンスは、バイナリを配るときに、それぞれの著作権表示を添えることを求める。また、多くのソースファイルは、ライブラリの `COPYING` とは別の著作権表示を持つ。`notices.py` が、ビルドがコンパイルしたファイル (ソースと、それが読み込むヘッダー。それぞれのライブラリの ninja が記録したもの) のコメントから集める
 
-リリースのソースの tar ファイルと、リリースのタグの時点のビルドスクリプトが、バイナリに対応するソースの全体になる。
+リリースのソースのツリーと、リリースのタグの時点のビルドスクリプトが、バイナリに対応するソースの全体になる。
 
 ## ビルドのしかた
 
@@ -48,13 +48,13 @@ python3 -m venv .venv
 
 | ワークフロー | いつ | 何を |
 |---|---|---|
-| `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、main での手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名か公開の SHA256 で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作る。中の更新が全部署名つき (FFmpeg・dav1d) のときだけ、自動マージを有効にする |
+| `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、main での手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作り、自動マージを有効にする |
 | `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
 | `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。公開は人が行う |
 
-FFmpeg と dav1d のリリースは、人の手なしで下書きのリリースまで進む。libopus は署名を出さず、tar ファイルと同じホストの SHA256 しかないので、libopus の更新を含む pull request は人がマージする。下書きの公開は、どれも人が行う。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
+FFmpeg・libopus・dav1d のリリースは、人の手なしで下書きのリリースまで進む。下書きの公開は、どれも人が行う。libopus は tar ファイルではなくリリースのタグに署名するので、`check_upstream.py` は、タグの署名が `keys/opus.asc` の鍵のものであること、署名されたタグがその版とその commit を名指すこと、モデルのデータがその commit の `autogen.sh` に書かれた SHA256 と一致することを確かめる。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
 
-`keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。
+`keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。`keys/opus.asc` の libopus の署名の鍵 (Jean-Marc Valin の鍵。GitHub もこの鍵でリリースのタグの署名を確かめている) の期限は 2027-10-18。
 
 `upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。同じ 60 日の決まりは analyze のそれぞれのアプリにも効く。片方が 60 日間動かないと、そのアプリは送らなくなり、もう片方は送り続ける。両方が止まると、毎日の確認も止まる。どちらかのアプリの `ffmpeg-build-dispatch.yml` を有効に戻すと、そのアプリの次の送信から確認が戻る。main で `upstream.yml` を手で走らせると、その 1 回の確認が走る。
 

@@ -15,12 +15,15 @@ python3 check_upstream.py --update   # writes those releases into sources.json, 
 
 ## Rules
 
-- `sources.json` is the only place that names a source version; changing one means changing its `version`, `url`
-  and `sha256` together, in a pull request whose `build.yml` run passes. `upstream.yml` opens those pull requests
+- `sources.json` is the only place that names a source version; changing one means changing its whole entry together
+  (`version`, `url` and `sha256`; for libopus `version`, `tag`, `tag_object`, `commit` and `model`), in a pull request
+  whose `build.yml` run passes. `upstream.yml` opens those pull requests
   itself (README.md, "Workflows").
-- `keys/ffmpeg-devel.asc` (FFmpeg) and `keys/videolan.asc` (dav1d) are the release signing keys `check_upstream.py`
-  checks signatures with, and `SIGNING_KEYS` pins their fingerprints; replace a key and its fingerprint together.
-  A source without a signature (libopus) never gets auto-merge.
+- `keys/ffmpeg-devel.asc` (FFmpeg), `keys/videolan.asc` (dav1d) and `keys/opus.asc` (libopus's release tags) are the
+  release signing keys `check_upstream.py` checks signatures with, and `SIGNING_KEYS` pins their fingerprints; replace
+  a key and its fingerprint together. A source without a signature `check_upstream.py` checks never gets auto-merge.
+- libopus is built from the commit of its signed release tag with meson, never from its release tarball: the
+  tarball's autotools output (`configure` and the rest) is covered by no signature.
 - Keep the build LGPL: no `--enable-gpl`, `--enable-version3` or GPL libraries. `check.py` fails a GPL build.
 - Keep the binaries linking only libraries macOS ships, and `MACOSX_DEPLOYMENT_TARGET` at the oldest macOS the
   analyze apps support (`LSMinimumSystemVersion` in their specs).

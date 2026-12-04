@@ -82,11 +82,8 @@ jobs:
           fi
           if [[ -n "$earlier" ]]; then
             # The files of a release: those dist/ gets from build.py, by name.
-            expected=$(python -c 'import json
-          names = [s["url"].rsplit("/", 1)[1] for s in json.load(open("sources.json")).values()]
-          names += ["BUILD-INFO.txt", "NOTICES.txt", "NOTICES.txt.sha256", "ffmpeg.zip", "ffmpeg.zip.sha256",
-                    "ffprobe.zip", "ffprobe.zip.sha256"]
-          print("\n".join(sorted(names)))')
+            expected=$(python -c 'import build; print("\n".join(build.release_names(build.sources())))' \
+              | LC_ALL=C sort)
             # Only the files whose upload completed: a failed upload can leave an empty one in the state "starter".
             uploaded=$(gh release view "$tag" --json assets \
               --jq '.assets[] | select(.state == "uploaded") | .name' | LC_ALL=C sort)
