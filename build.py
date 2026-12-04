@@ -79,23 +79,27 @@ def fetch(name: str, source: dict) -> Path:
     return path
 
 
-def git(args: list[str], repo: Path) -> str:
-    return subprocess.run(["git", "--git-dir", str(repo), *args], capture_output=True, text=True,
-                          check=True).stdout.strip()
+def tag_objects(repo: Path, ref: str) -> tuple[str, ...]:
+    """(tag object, commit) of a tag in a repository, or () when the repository does not have it."""
+    result = subprocess.run(["git", "--git-dir", str(repo), "rev-parse", ref, f"{ref}^{{commit}}"],
+                            capture_output=True, text=True)
+    return tuple(result.stdout.split()) if result.returncode == 0 else ()
 
 
 def fetch_tag(name: str, source: dict) -> Path:
-    """Fetch the pinned tag of a git source into a bare repository in work/dl/, check that the tag and its commit are
-    the pinned objects, and write work/dl/<name>-<version>-<commit>.tar.gz from the commit (`git archive`, with the
-    top directory <name>-<version>/)."""
+    """Fetch the pinned tag of a git source into a bare repository in work/dl/ (unless it already holds the pinned
+    tag object and commit), check that the tag and its commit are the pinned objects, and write
+    work/dl/<name>-<version>-<commit>.tar.gz from the commit (`git archive`, with the top directory <name>-<version>/)."""
     repo = WORK / "dl" / f"{name}.git"
     if not repo.exists():
         subprocess.run(["git", "init", "--quiet", "--bare", str(repo)], check=True)
     ref = f"refs/tags/{source['tag']}"
-    subprocess.run(["git", "--git-dir", str(repo), "fetch", "--quiet", "--depth", "1", "--no-tags", source["git"],
-                    f"+{ref}:{ref}"], check=True)
-    tag_object, commit = git(["rev-parse", ref], repo), git(["rev-parse", f"{ref}^{{commit}}"], repo)
-    if (tag_object, commit) != (source["tag_object"], source["commit"]):
+    pinned = (source["tag_object"], source["commit"])
+    if tag_objects(repo, ref) != pinned:
+        subprocess.run(["git", "--git-dir", str(repo), "fetch", "--quiet", "--depth", "1", "--no-tags", source["git"],
+                        f"+{ref}:{ref}"], check=True)
+    tag_object, commit = tag_objects(repo, ref) or ("none", "none")
+    if (tag_object, commit) != pinned:
         sys.exit(f"{name}: {source['git']} {source['tag']} is the tag object {tag_object} of the commit {commit}, "
                  f"sources.json pins {source['tag_object']} of {source['commit']}")
     path = WORK / "dl" / tree_name(name, source)
