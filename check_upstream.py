@@ -9,7 +9,7 @@
   keys/ffmpeg-devel.asc (FFmpeg publishes no SHA256 file); the entry is the version, url and sha256 of the tarball;
 - dav1d: the .sha256 file next to the tarball, and the signature next to it, made by the VideoLAN release signing key
   in keys/videolan.asc; the entry as for FFmpeg;
-- libopus: its release tag v<version> in its git repository must be signed by Jean-Marc Valin's key in keys/opus.asc
+- libopus: its release tag v<version> in its git repository must be signed by the key in keys/opus.asc
   and name the tag and a commit; the DNN model data its meson build reads is the file the commit's autogen.sh names by
   SHA256, downloaded and checked against it. The entry is the version, the repository, the tag, the tag object, the
   commit and the url and sha256 of the model data. Its release tarball is not used: it carries files that no signature
@@ -48,12 +48,8 @@ URLS = {
 OPUS_GIT = "https://github.com/xiph/opus.git"
 OPUS_TAG = re.compile(r"refs/tags/v([0-9]+(?:\.[0-9]+)+)")
 OPUS_MODEL = "https://media.xiph.org/opus/models/opus_data-{sha256}.tar.gz"
-# The keyring and the primary key fingerprint a source's signature must come from:
-# "FFmpeg release signing key <ffmpeg-devel@ffmpeg.org>" from https://ffmpeg.org/ffmpeg-devel.asc,
-# "VideoLAN Release Signing Key" from keyserver.ubuntu.com (a 1024-bit DSA key that expired on
-# 2026-08-01; gpg reports a signature by it as VALIDSIG, with EXPKEYSIG, and exits 0), and
-# "Jean-Marc Valin (Main) <jmvalin@jmvalin.ca>" from keyserver.ubuntu.com (valid until 2027-10-18), which signs the
-# libopus release tags; GitHub verifies them with the same key on his account (jmvalin).
+# Each source maps to its public key file and the primary key fingerprint required by verify().
+# For the expired dav1d key, verify() accepts a matching VALIDSIG alongside EXPKEYSIG if GPG exits successfully.
 SIGNING_KEYS = {
     "ffmpeg": (build.ROOT / "keys" / "ffmpeg-devel.asc", "FCF986EA15E6E293A5644F10B4322F04D67658D8"),
     "dav1d": (build.ROOT / "keys" / "videolan.asc", "65F7C6B4206BD057A7EB73787180713BE58D1ADC"),

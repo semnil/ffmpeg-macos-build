@@ -55,7 +55,7 @@ python3 -m venv .venv
 
 FFmpeg・libopus・dav1d のリリースは、人の手なしで下書きのリリースまで進む。下書きの公開は、どれも人が行う。libopus は tar ファイルではなくリリースのタグに署名するので、`check_upstream.py` は、タグの署名が `keys/opus.asc` の鍵のものであること、署名されたタグがその版とその commit を名指すこと、モデルのデータがその commit の `autogen.sh` に書かれた SHA256 と一致することを確かめる。`sources.json` 以外の変更は、タグを push してリリースする。同じ commit かタグで `release.yml` をもう一度走らせても、リリースを消したり置き換えたりはしない。前の回がファイルの一部しか置かずに止まった下書きがあると失敗するので、人がその下書きを消してから走らせ直す。
 
-`keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。`keys/opus.asc` の libopus の署名の鍵 (Jean-Marc Valin の鍵。GitHub もこの鍵でリリースのタグの署名を確かめている) の期限は 2027-10-18。
+`keys/videolan.asc` の dav1d の署名の鍵は、2026-08-01 に期限が切れた 1024 ビットの DSA の鍵。gpg は、この鍵の署名を `VALIDSIG` (`EXPKEYSIG` 付き) と報告して終了コード 0 で終わり、`check_upstream.py` はそれを受け入れる。VideoLAN が別の鍵で署名するようになると、確かめが失敗し、鍵と `SIGNING_KEYS` の指紋を差し替えるまで pull request は作られない。libopus の署名を確かめる公開鍵 `keys/opus.asc` の有効期限は 2027-10-18。
 
 `upstream.yml` はスケジュールを持たない。GitHub は、60 日間動きの無い公開リポジトリのスケジュールのワークフローを止め、このリポジトリはリリースの間がそれより長くなりうるため。代わりに、analyze-loudness と analyze-spectrum の毎日の `ffmpeg-build-dispatch.yml` が `check-upstream` を送る。確認は 1 度に 1 つだけ走り、前の回の pull request が開いている間は、新しい pull request を作らない。同じ 60 日の決まりは analyze のそれぞれのアプリにも効く。片方が 60 日間動かないと、そのアプリは送らなくなり、もう片方は送り続ける。両方が止まると、毎日の確認も止まる。どちらかのアプリの `ffmpeg-build-dispatch.yml` を有効に戻すと、そのアプリの次の送信から確認が戻る。main で `upstream.yml` を手で走らせると、その 1 回の確認が走る。
 

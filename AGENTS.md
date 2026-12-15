@@ -15,6 +15,7 @@ python3 check_upstream.py --update   # writes those releases into sources.json, 
 
 ## Rules
 
+- This file is English only. Keep the English and Japanese READMEs in sync.
 - `sources.json` is the only place that names a source version; changing one means changing its whole entry together
   (`version`, `url` and `sha256`; for libopus `version`, `tag`, `tag_object`, `commit` and `model`), in a pull request
   whose `build.yml` run passes. `upstream.yml` opens those pull requests
@@ -22,6 +23,9 @@ python3 check_upstream.py --update   # writes those releases into sources.json, 
 - `keys/ffmpeg-devel.asc` (FFmpeg), `keys/videolan.asc` (dav1d) and `keys/opus.asc` (libopus's release tags) are the
   release signing keys `check_upstream.py` checks signatures with, and `SIGNING_KEYS` pins their fingerprints; replace
   a key and its fingerprint together. A source without a signature `check_upstream.py` checks never gets auto-merge.
+- Only the original public key files listed above are exempt from the rule against publishing third-party
+  identity details. Keep them as distributed. In documentation, docstrings, comments and pull requests,
+  identify each key by its path and omit the signer's name, email address and account handle.
 - libopus is built from the commit of its signed release tag with meson, never from its release tarball: the
   tarball's autotools output (`configure` and the rest) is covered by no signature.
 - Keep the build LGPL: no `--enable-gpl`, `--enable-version3` or GPL libraries. `check.py` fails a GPL build.
