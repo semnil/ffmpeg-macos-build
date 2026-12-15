@@ -85,8 +85,7 @@ fails, and a person deletes that draft and runs it again.
 The dav1d signing key in `keys/videolan.asc` is a 1024-bit DSA key that expired on 2026-08-01; gpg reports a
 signature by it as `VALIDSIG` (with `EXPKEYSIG`) and exits 0, which `check_upstream.py` accepts. When VideoLAN signs
 with another key, the check fails and no pull request is opened until the key and its fingerprint in `SIGNING_KEYS`
-are replaced. The libopus signing key in `keys/opus.asc` (Jean-Marc Valin's, the one GitHub verifies his release tags
-with) is valid until 2027-10-18.
+are replaced. The libopus signing key in `keys/opus.asc` is valid until 2027-10-18.
 
 `upstream.yml` has no schedule: GitHub disables the scheduled workflows of a public repository after 60 days without
 activity, and this repository can go longer than that between releases. The daily `ffmpeg-build-dispatch.yml` of
