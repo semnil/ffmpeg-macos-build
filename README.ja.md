@@ -49,6 +49,8 @@ python3 -m venv .venv
 | ワークフロー | いつ | 何を |
 |---|---|---|
 | `upstream.yml` | `repository_dispatch` のイベント `check-upstream`、main での手動 | `sources.json` より新しい FFmpeg・libopus・dav1d のリリースを、署名で確かめて `sources.json` に書き (`check_upstream.py --update`)、GitHub App のトークンで pull request を作り、自動マージを有効にする |
+| `dependabot-auto-merge.yml` | pull request のたび | Dependabot が作成した署名検証済みの単一コミットで、GitHub Actions または Python の依存関係をパッチ版かマイナー版に更新するときだけ自動マージを有効にする。他の作成者の設定は変更しない |
+| `workflow-checks-test.yml` | 依存更新の設定や検査を変更する pull request | 更新対象と実行時刻を確かめ、自動マージの判定をテストする |
 | `build.yml` | push と pull request のたび、手動 | `macos-15` でビルドして確かめ、`dist/` を artifact に残す。main の ruleset がこれを必須にするので、自動マージはこれを待つ |
 | `release.yml` | main への `sources.json` の push、タグ `v*` の push | ビルドして確かめ、`dist/` を下書きのリリースに置く: push した commit に次の `v<ffmpeg の版>-<n>`、またはその push したタグ。リポジトリの持ち主を担当者にした issue `Publish the draft release <タグ>` を作り、GitHub が持ち主に通知する。下書きの公開は人が行う |
 | `published.yml` | リリースの公開 | `release.yml` がそのリリースのために作った issue を閉じる |
@@ -63,7 +65,7 @@ FFmpeg・libopus・dav1d のリリースは、人の手なしで下書きのリ�
 
 - analyze の 2 つのアプリの `ffmpeg-watch.yml` の GitHub App を、このリポジトリにインストールし、リポジトリの変数 `FFMPEG_WATCH_APP_CLIENT_ID` と secret `FFMPEG_WATCH_APP_PRIVATE_KEY` を置く (`GITHUB_TOKEN` で作った pull request の `build.yml` は人の承認を待つので、必須のチェックがひとりでに始まらない)
 - 「Allow auto-merge」を有効にする
-- `main` に、チェック `Build and Check on macOS 🍎` を必須にする ruleset を置く (無いと、`upstream.yml` は自動マージを有効にしない)
+- `main` に、`Build and Check on macOS 🍎` と `auto-merge` を必須にする ruleset を置く (ビルドの必須設定が無いと、`upstream.yml` は自動マージを有効にしない)
 
 ## ライセンス
 

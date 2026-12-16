@@ -71,6 +71,8 @@ measurement, the Opus encoder, reading a local DASH manifest, AV1 decoding, and 
 | Workflow | When | What |
 |---|---|---|
 | `upstream.yml` | the `repository_dispatch` event `check-upstream`, by hand on main | writes the FFmpeg, libopus and dav1d releases newer than `sources.json` into it, each checked against its signature (`check_upstream.py --update`), and opens a pull request with the GitHub App's token with its auto-merge on |
+| `dependabot-auto-merge.yml` | every pull request | enables auto-merge for a single verified Dependabot commit that updates a workflow action or Python dependency by a patch or minor version. Leaves other authors' settings alone |
+| `workflow-checks-test.yml` | pull requests changing the dependency update configuration or its tests | checks the update sources and schedule and tests the auto-merge decisions |
 | `build.yml` | every push and pull request, by hand | builds and checks on `macos-15` and keeps `dist/` as an artifact; main's ruleset requires it, so auto-merge waits for it |
 | `release.yml` | a push of `sources.json` to main; a pushed tag `v*` | builds, checks and puts `dist/` into a draft release: the next `v<ffmpeg version>-<n>` at the pushed commit, or the pushed tag; opens an issue `Publish the draft release <tag>` assigned to the repository's owner, so that GitHub notifies the owner; a person publishes the draft |
 | `published.yml` | a published release | closes the issue `release.yml` opened for it |
@@ -102,8 +104,8 @@ What the automation needs in the repository settings:
   request opened with `GITHUB_TOKEN` waits for a person to approve it, so the required check would not start by
   itself);
 - "Allow auto-merge" on;
-- a ruleset on `main` that requires the check `Build and Check on macOS 🍎` (`upstream.yml` refuses to turn
-  auto-merge on without it).
+- a ruleset on `main` that requires `Build and Check on macOS 🍎` and `auto-merge` (`upstream.yml` refuses to turn
+  auto-merge on without the required build check).
 
 ## License
 
