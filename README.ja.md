@@ -12,11 +12,18 @@
 | [libopus](https://opus-codec.org/) | BSD 3-Clause | yt-dlp が音声を取り出すときに使う Opus のエンコーダー |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD 2-Clause | AV1 の映像のデコード (FFmpeg 自身の AV1 のデコーダーはハードウェアの支援があるときしか動かず、このビルドはそれを入れない) |
 
-FFmpeg は、macOS に最初から入っている zlib と libxml2 (`/usr/lib`) にもつながる。libxml2 は、analyze のアプリにパスで渡されたローカルの DASH の音声の `.mpd` (再生の順を書いたファイル) を、FFmpeg の DASH の読み取り機能が読むのに使う。どちらもリリースには入らない。
+FFmpeg は macOS が `/usr/lib` に用意する zlib と libxml2 を動的にリンクする。解析アプリでローカルの DASH (Dynamic Adaptive Streaming over HTTP) ファイルを開くと、FFmpeg は libxml2 を使って、音声などの分割データの情報を記した `.mpd` ファイルを読む。どちらのライブラリーも配布物には含めない。
 
-`sources.json` が、FFmpeg と dav1d のリリースの tar ファイルの版・URL・SHA256 と、libopus の git リポジトリの署名付きのリリースのタグ (タグのオブジェクトとその commit) と、その commit が名指す DNN のモデルのデータの URL・SHA256 を固定する。libopus は、リリースの tar ファイルではなく、その commit から meson でビルドする。tar ファイルの `configure` などの autotools の生成物は、どの署名にも含まれないため。ビルドは次のとおり。
+ビルドに使うファイルは `sources.json` で指定する。
 
-- libopus と dav1d を静的にリンクし、zlib と libxml2 は macOS のものを使い、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリがつながるのは macOS に最初から入っているライブラリだけになる (macOS の SDK には libxml2 の pkg-config のファイルが無いので、`build.py` が FFmpeg の `configure` のために `work/prefix` に書く)
+- FFmpeg と dav1d の配布アーカイブについては、版、URL、SHA256 チェックサムを記録する。
+- libopus については、署名付きの Git リリースタグ、そのタグのオブジェクトとコミット、コミットが指定する深層ニューラルネットワーク (DNN) のモデルデータの URL と SHA256 チェックサムを記録する。
+
+libopus は指定したコミットから Meson でビルドする。配布アーカイブ内の `configure` などの自動生成ファイルは署名の対象に含まれない。
+
+ビルドの設定は次のとおり。
+
+- libopus と dav1d を静的にリンクし、zlib と libxml2 は macOS のものを使い、ほかは何も自動で探さない (`--disable-autodetect`)。そのため、バイナリーがつながるのは macOS に最初から入っているライブラリーだけになる (macOS の SDK には libxml2 の pkg-config のファイルが無いので、`build.py` が FFmpeg の `configure` のために `work/prefix` に書く)
 - GPL の部品を入れないので、FFmpeg のライセンスは LGPL 2.1 以降になる
 - macOS 11.0 以降を対象にビルドする (`MACOSX_DEPLOYMENT_TARGET=11.0`)。analyze の 2 つのアプリが対応する一番古い macOS に合わせる
 
@@ -24,12 +31,12 @@ FFmpeg は、macOS に最初から入っている zlib と libxml2 (`/usr/lib`) 
 
 リリース `v<ffmpeg の版>-<n>` には次のものが入る。
 
-- `ffmpeg.zip` と `ffprobe.zip` (それぞれバイナリが 1 つ)。それぞれの隣に `.sha256` (sha256sum の形式)
-- バイナリを作ったソースのツリー: FFmpeg と dav1d のリリースの tar ファイルと、libopus の commit を `git archive` した `opus-<版>-<commit>.tar.gz`
-- `BUILD-INFO.txt`: ソース (その SHA256 と、libopus のタグと commit)、コンパイラー、設定 (`ffmpeg -version`)、バイナリの SHA256。libopus の DNN のモデルのデータの URL と SHA256 も書く。libopus の meson のビルドはこのデータがあることを求めるが、コンパイルするファイルはどれもこれを読まない (DNN の機能は切ったまま) ので、リリースには置かない
-- `NOTICES.txt` とその `.sha256`: バイナリに入った libopus と dav1d のコードの著作権表示とライセンス。ライブラリごとに、`COPYING` の全文と、ファイルごとの表示を並べる。これらの BSD のライセンスは、バイナリを配るときに、それぞれの著作権表示を添えることを求める。また、多くのソースファイルは、ライブラリの `COPYING` とは別の著作権表示を持つ。`notices.py` が、ビルドがコンパイルしたファイル (ソースと、それが読み込むヘッダー。それぞれのライブラリの ninja が記録したもの) のコメントから集める
+- `ffmpeg.zip` と `ffprobe.zip` (それぞれバイナリーが 1 つ)。それぞれの隣に `.sha256` (sha256sum の形式)
+- バイナリーを作ったソースのツリー: FFmpeg と dav1d のリリースの tar ファイルと、libopus の commit を `git archive` した `opus-<版>-<commit>.tar.gz`
+- `BUILD-INFO.txt`: ソース (その SHA256 と、libopus のタグと commit)、コンパイラー、設定 (`ffmpeg -version`)、バイナリーの SHA256。libopus の DNN のモデルのデータの URL と SHA256 も書く。libopus の meson のビルドはこのデータがあることを求めるが、コンパイルするファイルはどれもこれを読まない (DNN の機能は切ったまま) ので、リリースには置かない
+- `NOTICES.txt` とその `.sha256`: バイナリーに入った libopus と dav1d のコードの著作権表示とライセンス。ライブラリーごとに、`COPYING` の全文と、ファイルごとの表示を並べる。これらの BSD のライセンスは、バイナリーを配るときに、それぞれの著作権表示を添えることを求める。また、多くのソースファイルは、ライブラリーの `COPYING` とは別の著作権表示を持つ。`notices.py` が、ビルドがコンパイルしたファイル (ソースと、それが読み込むヘッダー。それぞれのライブラリーの ninja が記録したもの) のコメントから集める
 
-リリースのソースのツリーと、リリースのタグの時点のビルドスクリプトが、バイナリに対応するソースの全体になる。
+リリースのソースのツリーと、リリースのタグの時点のビルドスクリプトが、バイナリーに対応するソースの全体になる。
 
 ## ビルドのしかた
 
@@ -42,7 +49,7 @@ python3 -m venv .venv
 .venv/bin/python check.py
 ```
 
-`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリを確かめる: つながるライブラリ、対象とする一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、ローカルの DASH の `.mpd` の読み取り、AV1 のデコード、`NOTICES.txt` が `notices.py` がビルドから集めたものと同じであること。
+`build.py` は、ソースを `work/` に取ってきてそこでビルドし、リリースのファイルを `dist/` に書く。`check.py` はバイナリーを確かめる: つながるライブラリー、対象とする一番古い macOS、版とライセンス、音量の測定、Opus のエンコーダー、ローカルの DASH の `.mpd` の読み取り、AV1 のデコード、`NOTICES.txt` が `notices.py` がビルドから集めたものと同じであること。
 
 ## ワークフロー
 
@@ -69,4 +76,4 @@ FFmpeg・libopus・dav1d のリリースは、人の手なしで下書きのリ�
 
 ## ライセンス
 
-このリポジトリのスクリプトは [MIT License](LICENSE)。バイナリは、上の部品のライセンスに従う。
+このリポジトリのスクリプトは [MIT License](LICENSE)。バイナリーは、上の部品のライセンスに従う。
